@@ -1,11 +1,22 @@
 import { expect, test } from "@playwright/test";
 
-test("a top score can be saved under a name", async ({ page }) => {
+test("a signed-in player's top score is saved under their account name", async ({
+	page,
+}) => {
 	test.setTimeout(90_000);
+	await page.addInitScript(() =>
+		localStorage.setItem(
+			"dodge-king:session",
+			JSON.stringify({ token: "test-token", name: "wasd" }),
+		),
+	);
 	const scores = [{ name: "Ana", score: 500_000 }];
 	await page.route("/api/scores", (route) => {
-		if (route.request().method() === "POST")
-			scores.push(route.request().postDataJSON());
+		const req = route.request();
+		if (req.method() === "POST") {
+			expect(req.headers().authorization).toBe("Bearer test-token");
+			scores.push({ name: "wasd", score: req.postDataJSON().score });
+		}
 		return route.fulfill({ json: scores });
 	});
 
@@ -19,10 +30,9 @@ test("a top score can be saved under a name", async ({ page }) => {
 
 	// Standing still eventually gets the king hit.
 	await page.keyboard.press("Enter");
-	await expect(page.locator("#name")).toBeFocused({ timeout: 75_000 });
-	await page.keyboard.type("wasd mn");
-	await expect(page.locator("#name")).toHaveValue("wasd mn");
+	await expect(page.locator("#save")).toBeFocused({ timeout: 75_000 });
+	await expect(page.locator("#save")).toHaveText("Save as wasd");
 	await page.keyboard.press("Enter");
-	await expect(page.locator("#scores")).toContainText("wasd mn");
+	await expect(page.locator("#scores")).toContainText("wasd");
 	await expect(page.locator("#submit-score")).toBeHidden();
 });

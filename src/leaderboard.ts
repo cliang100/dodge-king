@@ -1,7 +1,5 @@
-import { parseScore, qualifies, type Score } from "./scores";
-import { load, save } from "./storage";
-
-const NAME_KEY = "dodge-king:name";
+import { currentSession } from "./account";
+import { qualifies, type Score } from "./scores";
 
 function find<T extends Element>(selector: string): T {
 	const el = document.querySelector<T>(selector);
@@ -12,16 +10,23 @@ function find<T extends Element>(selector: string): T {
 const dialog = find<HTMLDialogElement>("#leaderboard");
 const list = find<HTMLOListElement>("#scores");
 const form = find<HTMLFormElement>("#submit-score");
-const nameInput = find<HTMLInputElement>("#name");
 const saveButton = find<HTMLButtonElement>("#save");
 const status = find<HTMLElement>("#status");
 
 let pending = 0;
 
-async function request(entry?: Score): Promise<Score[]> {
+/** Reads the board, or posts `score` under the signed-in account's name. */
+async function request(score?: number): Promise<Score[]> {
+	const token = currentSession()?.token;
 	const res = await fetch(
 		"/api/scores",
-		entry && { method: "POST", body: JSON.stringify(entry) },
+		score !== undefined && token
+			? {
+					method: "POST",
+					headers: { authorization: `Bearer ${token}` },
+					body: JSON.stringify({ score }),
+				}
+			: undefined,
 	);
 	if (!res.ok) throw new Error(`Leaderboard responded ${res.status}`);
 	return res.json();
@@ -38,12 +43,17 @@ function render(scores: Score[]) {
 		}),
 	);
 	status.textContent = scores.length ? "" : "No scores yet";
-	form.hidden = !qualifies(scores, pending);
-	if (!form.hidden) status.textContent = `You made the top 10 with ${pending}!`;
+	const made = qualifies(scores, pending);
+	const session = currentSession();
+	form.hidden = !made || !session;
+	if (made)
+		status.textContent = session
+			? `You made the top 10 with ${pending}!`
+			: `You made the top 10 with ${pending}! Sign in from the menu (Account) to save it.`;
+	if (session) saveButton.textContent = `Save as ${session.name}`;
 }
 
 function show() {
-	nameInput.value ||= load(NAME_KEY) ?? "";
 	if (!dialog.open) dialog.showModal();
 }
 
@@ -71,7 +81,7 @@ export async function offerScore(score: number, stillOver: () => boolean) {
 		if (!qualifies(scores, score) || !stillOver() || dialog.open) return;
 		render(scores);
 		show();
-		nameInput.focus();
+		(form.hidden ? find<HTMLButtonElement>("#close") : saveButton).focus();
 	} catch {
 		// the game stays playable offline
 	}
@@ -79,15 +89,9 @@ export async function offerScore(score: number, stillOver: () => boolean) {
 
 form.addEventListener("submit", async (e) => {
 	e.preventDefault();
-	const entry = parseScore({ name: nameInput.value, score: pending });
-	if (!entry) {
-		status.textContent = "Use letters, numbers, spaces, or _ . -";
-		return;
-	}
 	saveButton.disabled = true;
 	try {
-		const scores = await request(entry);
-		save(NAME_KEY, entry.name);
+		const scores = await request(pending);
 		pending = 0;
 		render(scores);
 		find<HTMLButtonElement>("#close").focus();
@@ -100,14 +104,14 @@ form.addEventListener("submit", async (e) => {
 
 find("#close").addEventListener("click", () => dialog.close());
 
-// Capture, so typing a name never reaches the game's own key handlers.
+// Capture, so keys pressed in the dialog never reach the game's own key handlers.
 window.addEventListener(
 	"keydown",
 	(e) => {
 		if (!dialog.open) return;
 		e.stopImmediatePropagation();
-		// A movement key still held from the game would otherwise fill in the name.
-		if (e.repeat && e.code !== "Backspace") e.preventDefault();
+		// A key still held from the game shouldn't press the focused button over and over.
+		if (e.repeat) e.preventDefault();
 	},
 	true,
 );
