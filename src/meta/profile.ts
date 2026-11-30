@@ -1,3 +1,4 @@
+import { type Chest, STAGES } from "../game/campaign";
 import { load, save } from "../storage";
 import {
 	addRunToQuests,
@@ -30,7 +31,9 @@ export interface Profile {
 	milestones: number[];
 	login: { day: string; streak: number };
 	quests: { day: string; progress: Record<string, number>; claimed: string[] };
+	/** Campaign stages cleared, in order. */
 	campaign: number;
+	chests: string[];
 	referral: { by: string; reported: boolean; claimed: number };
 	feedback: boolean;
 }
@@ -55,6 +58,7 @@ export function createProfile(id: string): Profile {
 		login: { day: "", streak: 0 },
 		quests: { day: "", progress: {}, claimed: [] },
 		campaign: 0,
+		chests: [],
 		referral: { by: "", reported: false, claimed: 0 },
 		feedback: false,
 	};
@@ -101,8 +105,11 @@ export function applyRun(p: Profile, run: RunStats, day: string): RunResult {
 	p.gold += gold;
 	p.milestones.push(...milestones.map(([s]) => s));
 	p.stats.runs++;
-	p.stats.bestTime = Math.max(p.stats.bestTime, run.time);
-	p.stats.bestLevel = Math.max(p.stats.bestLevel, run.level);
+	// Records come from survival only: campaign stages start at higher levels.
+	if (run.mode === "survival") {
+		p.stats.bestTime = Math.max(p.stats.bestTime, run.time);
+		p.stats.bestLevel = Math.max(p.stats.bestLevel, run.level);
+	}
 	const newBest = run.mode === "survival" && run.score > p.best;
 	if (newBest) p.best = run.score;
 	p.quests.progress = addRunToQuests(questsFor(p, day), p.quests.progress, run);
@@ -131,6 +138,25 @@ export function claimQuest(p: Profile, day: string, id: string): number {
 	p.quests.claimed.push(id);
 	p.gold += quest.gold;
 	return quest.gold;
+}
+
+/** Records a campaign win; the first clear of a stage pays its reward. */
+export function clearStage(p: Profile, index: number): number {
+	const stage = STAGES[index];
+	if (!stage) return 0;
+	if (stage.goal.kind === "boss" && !p.stats.bosses.includes(stage.goal.boss))
+		p.stats.bosses.push(stage.goal.boss);
+	if (index !== p.campaign) return 0;
+	p.campaign++;
+	p.gold += stage.gold;
+	return stage.gold;
+}
+
+export function openChest(p: Profile, chest: Chest): boolean {
+	if (p.chests.includes(chest.id) || p.campaign < chest.after) return false;
+	p.chests.push(chest.id);
+	p.gold += chest.gold;
+	return true;
 }
 
 export function buyUpgrade(p: Profile, id: UpgradeId): boolean {

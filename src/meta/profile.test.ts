@@ -11,8 +11,10 @@ import {
 	buyUpgrade,
 	claimLogin,
 	claimQuest,
+	clearStage,
 	createProfile,
 	freshSkins,
+	openChest,
 } from "./profile";
 
 const run = (over: Partial<RunStats> = {}): RunStats => ({
@@ -76,6 +78,24 @@ describe("profile", () => {
 		expect(p.upgrades.dash).toBe(MAX_UPGRADE);
 		const empty = createProfile("b");
 		expect(buyUpgrade(empty, "dash")).toBe(false);
+	});
+
+	it("pays a stage reward only on its first clear, in order", () => {
+		const p = createProfile("a");
+		expect(clearStage(p, 1)).toBe(0);
+		expect(clearStage(p, 0)).toBe(100);
+		expect(clearStage(p, 0)).toBe(0);
+		expect(p.campaign).toBe(1);
+	});
+
+	it("opens a chest once, after its area unlocks", () => {
+		const p = createProfile("a");
+		const chest = { id: "x", x: 0, y: 0, r: 10, gold: 150, after: 1 };
+		expect(openChest(p, chest)).toBe(false);
+		p.campaign = 1;
+		expect(openChest(p, chest)).toBe(true);
+		expect(openChest(p, chest)).toBe(false);
+		expect(p.gold).toBe(150);
 	});
 
 	it("announces each newly unlocked skin once", () => {

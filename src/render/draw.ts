@@ -1,4 +1,4 @@
-import { BOSSES, type Boss } from "../game/boss";
+import type { Boss } from "../game/boss";
 import type { GameState, Pickup, PowerUp, Warning } from "../game/game";
 import { dashMax, goalProgress, magnetRange, scoreOf } from "../game/game";
 import type { Hazard } from "../game/hazards";
@@ -8,7 +8,7 @@ import { BANNER_TIME, type Effects, FLASH_TIME } from "./effects";
 import * as sprites from "./sprites";
 import { drawSprite } from "./sprites";
 
-export type Screen = "menu" | "playing" | "paused" | "dying" | "over";
+export type Screen = "menu" | "map" | "playing" | "paused" | "dying" | "over";
 
 export interface View {
 	screen: Screen;
@@ -246,7 +246,7 @@ function drawEffects(ctx: CanvasRenderingContext2D, fx: Effects) {
 	ctx.globalAlpha = 1;
 }
 
-function text(
+export function text(
 	ctx: CanvasRenderingContext2D,
 	value: string,
 	x: number,
@@ -330,11 +330,10 @@ function drawGoal(ctx: CanvasRenderingContext2D, s: GameState) {
 		if (!s.boss) return;
 		const w = 360;
 		ctx.textAlign = "center";
-		text(ctx, BOSSES[s.boss.id].name, WIDTH / 2, 42, 14, COLORS.warning);
 		bar(
 			ctx,
 			WIDTH / 2 - w / 2,
-			62,
+			46,
 			w,
 			10,
 			s.boss.hp / s.boss.maxHp,
