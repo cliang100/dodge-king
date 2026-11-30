@@ -134,6 +134,8 @@ export interface DungeonRun {
 	roomCoins: number;
 	/** Gold from cleared rooms and chests, paid at the end of the run. */
 	found: number;
+	/** Seconds spent in locked rooms. Run gold pays for this, not idle time in safe rooms. */
+	fightTime: number;
 	floorsCleared: number;
 	bosses: BossId[];
 	/** Companion found in the first chest: circles the king and swats a hazard now and then. */
@@ -227,6 +229,7 @@ export function createGame(options: GameOptions = {}): GameState {
 						roomTime: 0,
 						roomCoins: 0,
 						found: 0,
+						fightTime: 0,
 						floorsCleared: 0,
 						bosses: [],
 						squire: null,
@@ -534,6 +537,7 @@ export function update(
 	}
 	// Outside a locked dungeon room nothing attacks.
 	const active = !d || isLocked(d.room);
+	if (d && active) d.fightTime += dt;
 
 	// Slow-time affects everything except the player.
 	const worldDt = s.slow > 0 ? dt * slowFactor(s) : dt;

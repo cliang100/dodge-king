@@ -625,7 +625,8 @@ function gameOver() {
 function runStats(): RunStats {
 	return {
 		mode: game.dungeon ? "campaign" : "survival",
-		time: game.time,
+		// Dungeon gold pays for time spent fighting, so idling in a cleared room earns nothing.
+		time: game.dungeon ? game.dungeon.fightTime : game.time,
 		level: game.level,
 		score: scoreOf(game),
 		won: game.won,
@@ -657,7 +658,7 @@ function finishRun() {
 						title: game.won ? "Dungeon cleared!" : "Defeated",
 						lines: [
 							`Reached floor ${dungeon.floor.depth}`,
-							`${Math.floor(run.time)} s`,
+							`${Math.floor(run.time)} s fighting`,
 						],
 						result,
 						extra,

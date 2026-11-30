@@ -392,8 +392,14 @@ describe("game", () => {
 		s.player.x = s.player.r;
 		update(s, { dx: -1, dy: 0, dash: false }, 0.01, rng);
 		expect(d.room.kind).toBe("fight");
+		update(s, idle, 1, rng);
+		expect(d.fightTime).toBeCloseTo(1, 1);
 		d.roomTime = 5.99;
 		expect(types(update(s, idle, 0.02, rng))).toContain("clear");
+		// Standing around in a cleared room doesn't count as fighting.
+		const fought = d.fightTime;
+		update(s, idle, 5, rng);
+		expect(d.fightTime).toBe(fought);
 		expect(d.found).toBeGreaterThan(0);
 		expect(s.hazards).toHaveLength(0);
 		s.player.x = s.player.r;
