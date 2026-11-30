@@ -499,7 +499,9 @@ describe("game", () => {
 		expect(boss.hp).toBe(boss.maxHp - 1);
 		boss.hp = 1;
 		orb();
-		expect(types(update(s, idle, 0.01, rng))).toContain("clear");
+		const won = types(update(s, idle, 0.01, rng));
+		expect(won).toContain("clear");
+		expect(won).toContain("bossDown");
 		expect(s.dungeon?.bosses).toEqual(["golem"]);
 		s.player.x = STAIRS.x;
 		s.player.y = STAIRS.y;

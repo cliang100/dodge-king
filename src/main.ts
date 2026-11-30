@@ -689,11 +689,16 @@ function frame(now: number) {
 	last = now;
 	if (screen === "playing") {
 		for (const event of update(game, readInput(), dt, matchRng)) {
-			playSound(event.type, event.combo);
+			// A boss room's clear jingle would talk over the victory fanfare.
+			const bossClear =
+				event.type === "clear" && game.dungeon?.room.goal?.kind === "boss";
+			if (!bossClear) playSound(event.type, event.combo);
 			emit(fx, event);
 			if (event.type === "level") setTempo(game.level);
 			if (event.type === "boss" && game.boss) meetBoss(game.boss);
-			if (event.type === "clear" && song !== "game") music("game");
+			// The fanfare plays over silence; the floor music comes back on the stairs.
+			if (event.type === "bossDown") stopMusic();
+			if (event.type === "floor") music("game", false);
 			if (event.type === "choice" && game.choice)
 				show(choicePanel(game.level, game.perks, game.choice, pick));
 			if (event.type === "hit") {

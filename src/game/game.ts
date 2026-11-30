@@ -101,7 +101,8 @@ export interface GameEvent {
 		| "clear"
 		| "floor"
 		| "squire"
-		| "swat";
+		| "swat"
+		| "bossDown";
 	x: number;
 	y: number;
 	combo?: number;
@@ -302,11 +303,12 @@ function clearRoom(s: GameState, d: DungeonRun, events: GameEvent[]) {
 	d.found += reward;
 	s.hazards = [];
 	s.warnings = [];
+	events.push({ type: "clear", x: s.player.x, y: s.player.y, points: reward });
 	if (s.boss) {
 		d.bosses.push(s.boss.id);
+		events.push({ type: "bossDown", x: s.boss.x, y: s.boss.y });
 		s.boss = null;
 	}
-	events.push({ type: "clear", x: s.player.x, y: s.player.y, points: reward });
 }
 
 /** Down the stairs: a new floor and a power pick, or the end of the dungeon. */

@@ -87,6 +87,13 @@ const sounds: Record<SoundName, (combo: number) => void> = {
 			tone(f, 0.12, "triangle", f, i * 0.08);
 	},
 	swat: () => tone(900, 0.1, "square", 300),
+	// Victory fanfare after a boss falls: a quick run up, then a held chord.
+	bossDown: () => {
+		const run = [523, 659, 784, 1047, 784, 1047];
+		for (const [i, f] of run.entries()) tone(f, 0.13, "square", f, i * 0.11);
+		for (const f of [523, 659, 784, 1047])
+			tone(f, 1.1, "triangle", f, run.length * 0.11 + 0.05);
+	},
 	boss: () => {
 		tone(80, 0.9, "sawtooth", 40);
 		tone(120, 0.9, "square", 60, 0.1);

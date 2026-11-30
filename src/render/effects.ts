@@ -124,6 +124,13 @@ const BURSTS: Record<GameEvent["type"], Burst> = {
 		shake: 0,
 		text: "A SQUIRE JOINS!",
 	},
+	bossDown: {
+		count: 80,
+		speed: 340,
+		colors: ["#ffd23f", "#ffffff", "#ff5d73", "#4cc9f0"],
+		shake: 10,
+		text: "VICTORY!",
+	},
 	swat: {
 		count: 12,
 		speed: 160,
