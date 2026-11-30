@@ -6,6 +6,7 @@ test.describe("phone", () => {
 
 	test("shows touch controls while playing", async ({ page }) => {
 		await page.goto("/");
+		await page.getByRole("button", { name: "Collect" }).tap();
 		await expect(page.locator("#joystick")).toBeHidden();
 		const canvasBox = await page.locator("#game").boundingBox();
 		await page.getByRole("button", { name: "Survival" }).tap();
@@ -26,6 +27,7 @@ test.describe("phone", () => {
 
 test("hides touch controls on desktop", async ({ page }) => {
 	await page.goto("/");
+	await page.getByRole("button", { name: "Collect" }).click();
 	await page.keyboard.press("Enter");
 	await page.waitForTimeout(100);
 	await expect(page.locator("#controls")).toBeHidden();

@@ -10,6 +10,8 @@ test("a top score can be saved under a name", async ({ page }) => {
 	});
 
 	await page.goto("/");
+	// Collect the daily reward with the keyboard, so the mouse doesn't hover a menu button.
+	await page.keyboard.press("Enter");
 	await page.keyboard.press("KeyL");
 	await expect(page.locator("#scores")).toContainText("Ana");
 	await expect(page.locator("#submit-score")).toBeHidden();

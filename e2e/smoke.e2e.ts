@@ -15,6 +15,7 @@ test("game loads, renders, and starts without errors", async ({ page }) => {
 	});
 
 	await page.goto("/");
+	await page.getByRole("button", { name: "Collect" }).click();
 	await expect(page.locator("#game")).toBeVisible();
 	await expect.poll(() => page.evaluate(centerPixelAlpha)).toBeGreaterThan(0);
 
