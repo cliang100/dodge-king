@@ -1,4 +1,6 @@
 // Menu screens for the shop, inviting friends and rating the game.
+
+import { MAX_PASSWORD } from "../meta/account";
 import {
 	FEEDBACK_GOLD,
 	MAX_FEEDBACK,
@@ -151,5 +153,78 @@ export function ratePanel(
 		send,
 		h("p", { class: "dim", role: "status" }, status),
 		back(onBack),
+	);
+}
+
+export interface AccountHandlers {
+	onSignIn: (name: string, password: string) => void;
+	onSignUp: (name: string, password: string) => void;
+	onSignOut: () => void;
+	onBack: () => void;
+}
+
+/** Sign in or create an account; when signed in, shows the name and a sign-out button. */
+export function accountPanel(
+	signedInAs: string | null,
+	status: string,
+	busy: boolean,
+	on: AccountHandlers,
+	typedName = "",
+) {
+	if (signedInAs)
+		return h(
+			"div",
+			{ class: "panel" },
+			h("h2", {}, "Account"),
+			h("p", {}, "Signed in as ", h("strong", {}, signedInAs)),
+			h(
+				"p",
+				{ class: "dim" },
+				"Your progress saves to your account, and your best scores can go on the leaderboard.",
+			),
+			h("p", { class: "dim", role: "status" }, status),
+			button("Sign out", on.onSignOut, { class: "secondary" }),
+			back(on.onBack),
+		);
+	const name = h("input", {
+		value: typedName,
+		placeholder: "Name",
+		"aria-label": "Account name",
+		autocomplete: "username",
+		maxLength: 12,
+		autocapitalize: "off",
+		spellcheck: false,
+	});
+	const password = h("input", {
+		type: "password",
+		placeholder: "Password",
+		"aria-label": "Password",
+		autocomplete: "current-password",
+		maxLength: MAX_PASSWORD,
+	});
+	return h(
+		"div",
+		{ class: "panel" },
+		h("h2", {}, "Account"),
+		h(
+			"p",
+			{ class: "dim" },
+			"Save your progress and play on any device. Creating an account keeps what you have now; signing in loads that account's progress here.",
+		),
+		name,
+		password,
+		h(
+			"div",
+			{ class: "row" },
+			button("Sign in", () => on.onSignIn(name.value, password.value), {
+				disabled: busy,
+			}),
+			button("Create account", () => on.onSignUp(name.value, password.value), {
+				class: "secondary",
+				disabled: busy,
+			}),
+		),
+		h("p", { class: "dim", role: "status" }, status),
+		back(on.onBack),
 	);
 }

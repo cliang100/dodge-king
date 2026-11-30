@@ -1,4 +1,12 @@
 import "./style.css";
+import {
+	currentSession,
+	fetchProfile,
+	flushSync,
+	queueSync,
+	signIn,
+	signOut,
+} from "./account";
 import { isMuted, toggleMute, unlockAudio } from "./audio/engine";
 import {
 	isMusicOn,
@@ -22,6 +30,7 @@ import type { PerkId } from "./game/perks";
 import { HEIGHT, type Rng, WIDTH } from "./game/world";
 import { bindInput, toWorld } from "./input/input";
 import { clearPendingScore, offerScore, openLeaderboard } from "./leaderboard";
+import { credentialsError } from "./meta/account";
 import { dayKey, type RunStats, SKINS, type UpgradeId } from "./meta/economy";
 import {
 	applyRun,
@@ -29,12 +38,14 @@ import {
 	claimLogin,
 	claimQuest,
 	claimReferrals,
+	createProfile,
 	freshSkins,
 	loadProfile,
+	type Profile,
 	questsFor,
 	recordDungeon,
 	rewardFeedback,
-	saveProfile,
+	saveProfile as saveLocal,
 } from "./meta/profile";
 import { codeOf, FEEDBACK_GOLD, isCode, WELCOME_GOLD } from "./meta/referral";
 import { buttonAt } from "./render/buttons";
@@ -53,7 +64,7 @@ import {
 	pausePanel,
 	resultsPanel,
 } from "./ui/panels";
-import { invitePanel, ratePanel, shopPanel } from "./ui/social";
+import { accountPanel, invitePanel, ratePanel, shopPanel } from "./ui/social";
 import { hide, isOpen, show, toast } from "./ui/ui";
 import { lobbyPanel, standingsList, versusPanel } from "./ui/versus";
 import {
@@ -188,8 +199,80 @@ function showMenu() {
 					action: () => showRate(),
 					badge: !profile.feedback && `+${FEEDBACK_GOLD}`,
 				},
+				{
+					label: currentSession()?.name ?? "Sign in",
+					icon: icons.account,
+					action: () => showAccount(),
+				},
 			],
 		),
+	);
+}
+
+/** Saves on this device, and to the account when signed in. */
+function saveProfile(p: Profile) {
+	saveLocal(p);
+	queueSync(p);
+}
+
+/** Swaps in another profile (an account's, or a fresh guest one) in place. */
+function useProfile(next: Profile) {
+	for (const key of Object.keys(profile))
+		delete (profile as Partial<Profile>)[key as keyof Profile];
+	Object.assign(profile, next);
+	saveLocal(profile);
+}
+
+async function enter(
+	action: "login" | "signup",
+	name: string,
+	password: string,
+) {
+	const problem = credentialsError(name, password);
+	if (problem) return showAccount(problem, false, name);
+	showAccount(
+		action === "login" ? "Signing in..." : "Creating your account...",
+		true,
+		name,
+	);
+	try {
+		useProfile(await signIn(action, name, password, profile));
+		playSound("claim");
+		showAccount(
+			action === "login"
+				? "Signed in. Your progress is loaded."
+				: "Account created. Your progress is saved to it.",
+		);
+	} catch (e) {
+		showAccount(
+			e instanceof Error ? e.message : "Something went wrong",
+			false,
+			name,
+		);
+	}
+}
+
+function showAccount(status = "", busy = false, name = "") {
+	show(
+		accountPanel(
+			currentSession()?.name ?? null,
+			status,
+			busy,
+			{
+				onSignIn: (name, password) => enter("login", name, password),
+				onSignUp: (name, password) => enter("signup", name, password),
+				onSignOut: () => {
+					flushSync();
+					signOut();
+					// The account keeps its progress; this device starts over as a guest.
+					useProfile(createProfile(crypto.randomUUID()));
+					showAccount("Signed out.");
+				},
+				onBack: showMenu,
+			},
+			name,
+		),
+		showMenu,
 	);
 }
 
@@ -809,7 +892,10 @@ canvas.addEventListener("pointerdown", (e) => {
 		watching++;
 });
 
-window.addEventListener("pagehide", leaveMatch);
+window.addEventListener("pagehide", () => {
+	leaveMatch();
+	flushSync();
+});
 
 document.addEventListener("visibilitychange", () => {
 	if (document.hidden) pause();
@@ -875,4 +961,14 @@ function startPreview(): boolean {
 
 readReferral();
 if (!(import.meta.env.DEV && startPreview())) goMenu();
+// Load the account's latest progress, in case it was played on another device.
+fetchProfile()
+	.then((p) => {
+		if (!p) return;
+		useProfile(p);
+		if (screen === "menu") showMenu();
+	})
+	.catch(() => {
+		// offline or signed out: keep playing on this device's copy
+	});
 requestAnimationFrame(frame);

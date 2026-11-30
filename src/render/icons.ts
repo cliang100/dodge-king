@@ -91,6 +91,16 @@ export const icons = {
 		".yyy.yyy.",
 		".yy...yy.",
 	]),
+	account: build([
+		"...sss...",
+		"..sssss..",
+		"..sksks..",
+		"..sssss..",
+		"...sss...",
+		".rrrrrrr.",
+		"rrrrrrrrr",
+		"rrrrrrrrr",
+	]),
 	dash: build([
 		"....CCC..",
 		"C..CCCCC.",
