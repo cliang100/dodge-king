@@ -322,9 +322,15 @@ function descend(s: GameState, d: DungeonRun, events: GameEvent[], rng: Rng) {
 	s.player.x = STAIRS.x;
 	s.player.y = STAIRS.y;
 	events.push({ type: "floor", x: s.player.x, y: s.player.y });
-	s.choice = rollPerks(rng);
+	s.choice = rollPerks(rng, ownedOnce(s));
 	events.push({ type: "choice", x: s.player.x, y: s.player.y });
 }
+
+/** One-shot protections that shouldn't be offered while the player still has one. */
+const ownedOnce = (s: GameState): PerkId[] => [
+	...(s.player.shield > 0 ? (["guard"] as const) : []),
+	...(s.perks.includes("secondWind") ? (["secondWind"] as const) : []),
+];
 
 const stacks = (s: GameState, perk: PerkId) =>
 	s.perks.filter((p) => p === perk).length;
@@ -508,7 +514,7 @@ export function update(
 		s.level = level;
 		events.push({ type: "level", x: player.x, y: player.y });
 		if (s.offerPerks && level % CHOICE_EVERY === 0) {
-			s.choice = rollPerks(rng);
+			s.choice = rollPerks(rng, ownedOnce(s));
 			events.push({ type: "choice", x: player.x, y: player.y });
 		}
 	}

@@ -356,6 +356,21 @@ describe("game", () => {
 		expect(s.player.shield).toBe(1);
 	});
 
+	it("doesn't offer a shield or Second Wind the player already has", () => {
+		const s = createGame({ perks: true });
+		s.player.shield = 1;
+		s.perks.push("secondWind");
+		for (let i = 0; i < 30; i++) {
+			s.choice = null;
+			s.time = 2 * 15 - 0.01;
+			s.level = 2;
+			update(s, idle, 0.02, Math.random);
+			expect(s.choice).toHaveLength(3);
+			expect(s.choice).not.toContain("guard");
+			expect(s.choice).not.toContain("secondWind");
+		}
+	});
+
 	it("summarizes picked powers with stack counts", () => {
 		expect(perkSummary(["swift", "lucky", "swift"])).toBe(
 			"Swift Feet x2, Lucky",

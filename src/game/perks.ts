@@ -39,11 +39,13 @@ export function perkSummary(perks: PerkId[]): string {
 		.join(", ");
 }
 
-/** Three different perks to choose from. */
-export function rollPerks(rng: Rng): PerkId[] {
-	const pool = Object.keys(PERKS) as PerkId[];
+/** Three different perks to choose from, leaving out any in `skip`. */
+export function rollPerks(rng: Rng, skip: PerkId[] = []): PerkId[] {
+	const pool = (Object.keys(PERKS) as PerkId[]).filter(
+		(p) => !skip.includes(p),
+	);
 	const picks: PerkId[] = [];
-	while (picks.length < 3) {
+	while (picks.length < 3 && pool.length > 0) {
 		const [perk] = pool.splice(Math.floor(rng() * pool.length), 1);
 		if (perk) picks.push(perk);
 	}
