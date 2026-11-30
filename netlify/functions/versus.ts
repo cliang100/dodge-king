@@ -1,4 +1,5 @@
 import { getStore } from "@netlify/blobs";
+import { change, type Store } from "../../src/blobs";
 import {
 	addMember,
 	cleanName,
@@ -23,46 +24,9 @@ export const config = {
 	},
 };
 
-/** The subset of the Blobs store this function uses, so tests can pass a fake. */
-export interface Store {
-	get(key: string, opts: { type: "json" }): Promise<unknown>;
-	getWithMetadata(
-		key: string,
-		opts: { type: "json" },
-	): Promise<{ data: unknown; etag?: string } | null>;
-	setJSON(
-		key: string,
-		value: unknown,
-		opts?: { onlyIfMatch?: string; onlyIfNew?: boolean },
-	): Promise<{ modified: boolean }>;
-	list(opts: { prefix: string }): Promise<{ blobs: { key: string }[] }>;
-	delete(key: string): Promise<void>;
-}
-
-const MAX_TRIES = 6;
+const JOIN_TRIES = 6;
 const bad = (error: string, status = 400) =>
 	Response.json({ error }, { status });
-
-/** Read-modify-write with a conditional save, retried if someone else wrote first. */
-async function change(
-	store: Store,
-	key: string,
-	fn: (room: Room) => Room | null,
-): Promise<Room | null> {
-	for (let i = 0; i < MAX_TRIES; i++) {
-		const current = await store.getWithMetadata(key, { type: "json" });
-		if (!current) return null;
-		const next = fn(current.data as Room);
-		if (!next) return null;
-		const { modified } = await store.setJSON(
-			key,
-			next,
-			current.etag ? { onlyIfMatch: current.etag } : {},
-		);
-		if (modified) return next;
-	}
-	throw new Error("busy");
-}
 
 async function newRoom(store: Store, now: number, rand: () => number) {
 	const room = createRoom(crypto.randomUUID(), now, rand);
@@ -93,8 +57,8 @@ async function join(
 	if (!isId(body.id) || !name)
 		return bad("Use a name with letters, numbers, spaces, or _ . -");
 	const member = { id: body.id, name, joined: now };
-	const add = (room: Room) =>
-		isOpen(room, now) || room.members.some((m) => m.id === member.id)
+	const add = (room: Room | null) =>
+		room && (isOpen(room, now) || room.members.some((m) => m.id === member.id))
 			? addMember(room, member, now)
 			: null;
 
@@ -113,7 +77,7 @@ async function join(
 		return Response.json({ room, now });
 	}
 	// Quick match: join the shared open room, or open a new one.
-	for (let i = 0; i < MAX_TRIES; i++) {
+	for (let i = 0; i < JOIN_TRIES; i++) {
 		const open = await store.getWithMetadata("open", { type: "json" });
 		const ref = open?.data as { id: string } | undefined;
 		const room = ref && (await change(store, `rooms/${ref.id}`, add));
@@ -174,7 +138,7 @@ export async function handle(
 			const id = body.id;
 			// Leaving after the start keeps the player on the board as out.
 			if (room.startAt === null || room.startAt > now)
-				await change(store, key, (r) => removeMember(r, id));
+				await change(store, key, (r: Room | null) => r && removeMember(r, id));
 			return Response.json({ ok: true });
 		}
 		return bad("Unknown action");
