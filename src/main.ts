@@ -18,7 +18,7 @@ import {
 } from "./game/campaign";
 import { choosePerk, createGame, scoreOf, update } from "./game/game";
 import type { PerkId } from "./game/perks";
-import { HEIGHT, overlaps, WIDTH } from "./game/world";
+import { HEIGHT, overlaps, type Rng, WIDTH } from "./game/world";
 import { bindInput, toWorld } from "./input/input";
 import { clearPendingScore, offerScore, openLeaderboard } from "./leaderboard";
 import { dayKey, type RunStats, SKINS, type UpgradeId } from "./meta/economy";
@@ -35,10 +35,12 @@ import {
 	saveProfile,
 } from "./meta/profile";
 import { buttonAt, drawButtons } from "./render/buttons";
-import { draw, type Screen } from "./render/draw";
+import { draw, type Screen, text } from "./render/draw";
 import { createEffects, emit, stepEffects } from "./render/effects";
 import { drawMap } from "./render/map";
+import { drawSnapshot } from "./render/spectate";
 import { king } from "./render/sprites";
+import { load, save } from "./storage";
 import { loginPanel, questsPanel, skinsPanel, upgradesPanel } from "./ui/meta";
 import {
 	choicePanel,
@@ -48,6 +50,18 @@ import {
 	stagePanel,
 } from "./ui/panels";
 import { hide, isOpen, show, toast } from "./ui/ui";
+import { lobbyPanel, standingsList, versusPanel } from "./ui/versus";
+import {
+	join,
+	leave,
+	type Match,
+	poll,
+	SEND_EVERY,
+	seeded,
+	send,
+	toSnap,
+} from "./versus/client";
+import { cleanName, isOver, PLACE_GOLD, standings } from "./versus/rooms";
 
 const MAX_DT = 0.05;
 const DEATH_TIME = 0.9;
@@ -77,6 +91,14 @@ let song: Song = "title";
 let deathTimer = 0;
 const map = { ...MAP_START, moving: false };
 let stageIndex = -1;
+
+const NAME_KEY = "dodge-king:name";
+let match: Match | null = null;
+let matchRng: Rng | undefined;
+let syncTimer = 0;
+let syncing = false;
+let watching = 0;
+let lobbyShown = "";
 let last = performance.now();
 
 function resize() {
@@ -130,6 +152,11 @@ function showMenu() {
 					label: "Campaign",
 					action: openMap,
 					hint: "Stages and bosses on a map.",
+				},
+				{
+					label: "Versus",
+					action: () => showVersus(),
+					hint: "Outlast up to 3 other players online.",
 				},
 				{ label: "Upgrades", action: showUpgrades },
 				{ label: "Skins", action: showSkins },
@@ -193,6 +220,189 @@ function showQuests() {
 function skinSprites() {
 	const skin = SKINS.find((s) => s.id === profile.skin) ?? SKINS[0];
 	return skin ? king(skin.id, skin.colors) : king("classic", {});
+}
+
+function showVersus(status = "", busy = false) {
+	screen = "menu";
+	show(
+		versusPanel(load(NAME_KEY) ?? "", status, busy, {
+			onQuick: (name) => findMatch(name),
+			onPrivate: (name) => findMatch(name, { private: true }),
+			onCode: (name, code) => findMatch(name, { code }),
+			onBack: showMenu,
+		}),
+		showMenu,
+	);
+}
+
+async function findMatch(
+	rawName: string,
+	opts: { code?: string; private?: boolean } = {},
+) {
+	const name = cleanName(rawName);
+	if (!name) {
+		playSound("deny");
+		showVersus("Use 1-12 letters, numbers, spaces, or _ . -");
+		return;
+	}
+	save(NAME_KEY, name);
+	showVersus("Finding a room...", true);
+	try {
+		match = await join(profile.id, name, opts);
+		screen = "lobby";
+		lobbyShown = "";
+		syncTimer = 0;
+	} catch (e) {
+		playSound("deny");
+		showVersus(
+			e instanceof Error ? e.message : "Versus is unavailable right now",
+		);
+	}
+}
+
+function leaveMatch() {
+	if (match) leave(match.room.id, profile.id);
+	match = null;
+	matchRng = undefined;
+}
+
+/** Server time, from our clock plus the measured offset. */
+const serverNow = () => Date.now() + (match?.offset ?? 0);
+
+/** Polls the lobby and starts the match when the countdown ends. */
+function tickLobby(dt: number) {
+	if (!match) return;
+	const { room } = match;
+	const left =
+		room.startAt === null ? null : (room.startAt - serverNow()) / 1000;
+	if (left !== null && left <= 0) {
+		startVersus();
+		return;
+	}
+	const shown = `${room.members.map((m) => m.id).join()}|${left === null ? "" : Math.ceil(left)}`;
+	if (shown !== lobbyShown) {
+		lobbyShown = shown;
+		show(
+			lobbyPanel(room, profile.id, left, () => {
+				leaveMatch();
+				showVersus();
+			}),
+			() => {
+				leaveMatch();
+				showVersus();
+			},
+		);
+	}
+	sync(dt, () => poll(room.id), 1);
+}
+
+/** Runs `request` every `every` seconds, one at a time, and keeps the latest match state. */
+function sync(dt: number, request: () => Promise<Match>, every = SEND_EVERY) {
+	syncTimer -= dt;
+	if (syncTimer > 0 || syncing || !match) return;
+	syncTimer = every;
+	syncing = true;
+	const roomId = match.room.id;
+	request()
+		.then((next) => {
+			if (match?.room.id === roomId) match = next;
+		})
+		.catch(() => {
+			// a dropped update is fine; the next one catches up
+		})
+		.finally(() => {
+			syncing = false;
+		});
+}
+
+function startVersus() {
+	if (!match) return;
+	stageIndex = -1;
+	game = createGame();
+	matchRng = seeded(match.room.seed);
+	watching = 0;
+	begin();
+}
+
+const opponents = () =>
+	match
+		? standings(match.room, match.seen, serverNow()).filter(
+				(s) => s.id !== profile.id,
+			)
+		: [];
+
+function finishVersus() {
+	if (!match) return;
+	screen = "over";
+	stopMusic();
+	const list = standings(match.room, match.seen, serverNow());
+	// Our own result is known locally even if the last update didn't arrive.
+	const mine = list.find((s) => s.id === profile.id);
+	if (mine) {
+		mine.time = game.time;
+		mine.alive = game.won;
+	}
+	list.sort((a, b) => Number(b.alive) - Number(a.alive) || b.time - a.time);
+	const place = list.findIndex((s) => s.id === profile.id) + 1;
+	const contested = list.length >= 2;
+	const run = {
+		...runStats(),
+		mode: "versus" as const,
+		won: contested && place === 1,
+	};
+	const result = applyRun(profile, run, today());
+	const bonus = contested ? (PLACE_GOLD[place - 1] ?? 0) : 0;
+	profile.gold += bonus;
+	result.gold += bonus;
+	if (run.won) profile.stats.versusWins++;
+	const extra = freshSkins(profile).map((s) => `New skin unlocked: ${s.name}`);
+	saveProfile(profile);
+	if (run.won) playSound("win");
+	music("title");
+	leaveMatch();
+	show(
+		resultsPanel({
+			title: place === 1 && contested ? "You win!" : `Place ${place}`,
+			lines: [`You lasted ${Math.floor(game.time)} s`],
+			body: standingsList(list, profile.id),
+			result,
+			extra,
+			again: "Play again",
+			onAgain: () => showVersus(),
+			onMenu: goMenu,
+		}),
+		goMenu,
+	);
+}
+
+/** Sends our state while playing; ends the match when we've outlasted everyone. */
+function tickVersus(dt: number) {
+	if (!match) return;
+	const roomId = match.room.id;
+	sync(dt, () => send(roomId, profile.id, toSnap(game, true)));
+	const others = opponents();
+	if (others.length && others.every((s) => !s.alive && s.time < game.time)) {
+		game.won = true;
+		finishVersus();
+	}
+}
+
+/** After we're out: watch the others until the match is decided. */
+function tickSpectate(dt: number) {
+	if (!match) return;
+	const roomId = match.room.id;
+	sync(dt, () => poll(roomId), 0.6);
+	const list = standings(match.room, match.seen, serverNow()).map((s) =>
+		s.id === profile.id ? { ...s, alive: false, time: game.time } : s,
+	);
+	if (isOver(list)) finishVersus();
+}
+
+function watched() {
+	const list = opponents();
+	const target = list[watching % Math.max(1, list.length)];
+	const snap = target && match?.seen[target.id]?.snap;
+	return target && snap ? { name: target.name, snap } : null;
 }
 
 function startSurvival() {
@@ -277,7 +487,8 @@ function begin() {
 }
 
 function pause() {
-	if (screen !== "playing" || game.choice) return;
+	// Versus keeps running for everyone else, so it can't pause.
+	if (screen !== "playing" || game.choice || match) return;
 	screen = "paused";
 	stopMusic();
 	show(pausePanel(resume, stageIndex >= 0 ? openMap : goMenu), resume);
@@ -366,13 +577,23 @@ function frame(now: number) {
 	const dt = Math.min((now - last) / 1000, MAX_DT);
 	last = now;
 	if (screen === "playing") {
-		for (const event of update(game, readInput(), dt)) {
+		for (const event of update(game, readInput(), dt, matchRng)) {
 			playSound(event.type, event.combo);
 			emit(fx, event);
 			if (event.type === "level") setTempo(game.level);
 			if (event.type === "choice" && game.choice)
 				show(choicePanel(game.choice, pick));
-			if (event.type === "hit") gameOver();
+			if (event.type === "hit") {
+				gameOver();
+				if (match) {
+					const roomId = match.room.id;
+					void send(roomId, profile.id, toSnap(game, false))
+						.then((next) => {
+							if (match?.room.id === roomId) match = next;
+						})
+						.catch(() => {});
+				}
+			}
 			if (event.type === "win") {
 				stopMusic();
 				deathTimer = DEATH_TIME * 1.5;
@@ -383,10 +604,16 @@ function frame(now: number) {
 			if (deathTimer <= 0) finishRun();
 		}
 	}
+	if (screen === "playing" && match) tickVersus(dt);
+	if (screen === "lobby") tickLobby(dt);
+	if (screen === "spectate") tickSpectate(dt);
 	if (screen === "map" && !isOpen()) walkMap(dt);
 	if (screen === "dying") {
 		deathTimer -= dt;
-		if (deathTimer <= 0) finishRun();
+		if (deathTimer <= 0) {
+			if (match) screen = "spectate";
+			else finishRun();
+		}
 	}
 	if (screen !== "paused") {
 		stepEffects(fx, screen === "dying" ? dt * DEATH_SLOWMO : dt);
@@ -415,6 +642,22 @@ function frame(now: number) {
 		});
 		drawButtons(ctx, view);
 	} else draw(ctx, view);
+	const target = match ? watched() : null;
+	if (target && screen === "playing")
+		drawSnapshot(ctx, target.snap, target.name, view.skin, 584, 76, 200);
+	if (screen === "spectate") {
+		if (target)
+			drawSnapshot(ctx, target.snap, target.name, view.skin, 0, 0, WIDTH);
+		ctx.textAlign = "center";
+		ctx.textBaseline = "bottom";
+		text(
+			ctx,
+			`You're out. Spectating${opponents().length > 1 ? " (Tab or tap to switch)" : ""}`,
+			WIDTH / 2,
+			HEIGHT - 90,
+			18,
+		);
+	}
 	requestAnimationFrame(frame);
 }
 
@@ -439,6 +682,9 @@ window.addEventListener("keydown", (e) => {
 	}
 	if (e.code === "Escape" || e.code === "KeyP") {
 		if (screen === "playing") pause();
+	} else if (e.code === "Tab" && match) {
+		e.preventDefault();
+		watching++;
 	} else if (e.code === "KeyM") {
 		toggleMute();
 	} else if (e.code === "KeyN") {
@@ -457,11 +703,15 @@ canvas.addEventListener("pointerdown", (e) => {
 	} else if (button === "sound") toggleMute();
 	else if (button === "music") toggleMusic();
 	else if (button === "scores") openLeaderboard();
+	else if (match && (screen === "spectate" || (x > 584 && y > 76 && y < 230)))
+		watching++;
 	else if (screen === "map" && !isOpen()) {
 		const tapped = stageAt(x, y);
 		if (tapped >= 0) openStage(tapped);
 	}
 });
+
+window.addEventListener("pagehide", leaveMatch);
 
 document.addEventListener("visibilitychange", () => {
 	if (document.hidden) pause();

@@ -139,7 +139,10 @@ export function standings(
 	return room.members
 		.map((m) => {
 			const s = seen[m.id];
-			const alive = !!s && s.snap.alive && now - s.at < STALE;
+			// Before a player's first update arrives, they get the same grace period from the start.
+			const alive = s
+				? s.snap.alive && now - s.at < STALE
+				: now - (room.startAt ?? now) < STALE;
 			return {
 				id: m.id,
 				name: m.name,

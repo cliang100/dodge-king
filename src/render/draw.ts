@@ -8,7 +8,15 @@ import { BANNER_TIME, type Effects, FLASH_TIME } from "./effects";
 import * as sprites from "./sprites";
 import { drawSprite } from "./sprites";
 
-export type Screen = "menu" | "map" | "playing" | "paused" | "dying" | "over";
+export type Screen =
+	| "menu"
+	| "map"
+	| "lobby"
+	| "playing"
+	| "paused"
+	| "dying"
+	| "spectate"
+	| "over";
 
 export interface View {
 	screen: Screen;
@@ -394,11 +402,11 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 		ctx.fillRect(0, 0, WIDTH, HEIGHT);
 		ctx.globalAlpha = 1;
 	}
-	if (v.screen !== "menu") drawHud(ctx, v);
+	if (v.screen !== "menu" && v.screen !== "lobby") drawHud(ctx, v);
 	if (v.fx.banner > 0) drawBanner(ctx, game.level, v.fx.banner);
 
 	if (v.screen === "menu") drawTitle(ctx, v);
-	else if (v.screen === "paused" || v.screen === "over") drawOverlay(ctx);
+	else if (["paused", "over", "lobby"].includes(v.screen)) drawOverlay(ctx);
 	drawButtons(ctx, v);
 }
 

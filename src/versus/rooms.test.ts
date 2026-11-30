@@ -41,6 +41,15 @@ describe("rooms", () => {
 		expect(isOver(list)).toBe(true);
 	});
 
+	it("counts a player with no updates yet as still in, for a while", () => {
+		let room = createRoom("r", 0, () => 0.5);
+		for (const id of ["a", "b"])
+			room = addMember(room, { id, name: id, joined: 0 }, 0);
+		room = { ...room, startAt: 1000 };
+		expect(standings(room, {}, 2000).every((s) => s.alive)).toBe(true);
+		expect(standings(room, {}, 1000 + STALE).some((s) => s.alive)).toBe(false);
+	});
+
 	it("ends once the last player standing outlasts everyone", () => {
 		let room = createRoom("r", 0, () => 0.5);
 		for (const id of ["a", "b"])

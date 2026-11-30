@@ -61,6 +61,7 @@ export interface ResultsView {
 	lines: string[];
 	result: RunResult;
 	extra?: string[];
+	body?: Node;
 	again: string;
 	onAgain: () => void;
 	menu?: string;
@@ -82,6 +83,7 @@ export function resultsPanel(v: ResultsView) {
 				`Survived ${s} s for the first time: +${g} gold`,
 			),
 		),
+		v.body,
 		...(v.extra ?? []).map((line) => h("p", { class: "highlight" }, line)),
 		h(
 			"div",

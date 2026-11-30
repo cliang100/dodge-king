@@ -459,3 +459,16 @@ progress {
 .big {
 	font-size: 1.6em;
 }
+
+.players {
+	margin: 0;
+	padding-left: 1.6em;
+	line-height: 1.7;
+	text-align: left;
+}
+
+.panel input.code {
+	flex: 0 0 6em;
+	text-align: center;
+	text-transform: uppercase;
+}
