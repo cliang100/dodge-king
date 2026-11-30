@@ -191,7 +191,7 @@ describe("game", () => {
 
 	it("uses the shield to absorb one hit", () => {
 		const s = createGame();
-		s.player.shield = true;
+		s.player.shield = 1;
 		s.hazards.push({
 			kind: "boulder",
 			x: s.player.x,
@@ -204,8 +204,29 @@ describe("game", () => {
 		const events = types(update(s, idle, 0.01, rng));
 		expect(events).toContain("block");
 		expect(events).not.toContain("hit");
-		expect(s.player.shield).toBe(false);
+		expect(s.player.shield).toBe(0);
 		expect(s.player.invulnerable).toBeGreaterThan(0);
+	});
+
+	it("a maxed shield upgrade makes shields block 2 hits", () => {
+		const s = createGame({
+			upgrades: { shield: 10, magnet: 0, slow: 0, bomb: 0, dash: 0 },
+			perks: true,
+		});
+		s.choice = ["guard", "swift", "lucky"];
+		choosePerk(s, "guard");
+		expect(s.player.shield).toBe(2);
+		s.hazards.push({
+			kind: "boulder",
+			x: s.player.x,
+			y: s.player.y,
+			r: 18,
+			vx: 0,
+			vy: 0,
+			ttl: 5,
+		});
+		expect(types(update(s, idle, 0.01, rng))).toContain("block");
+		expect(s.player.shield).toBe(1);
 	});
 
 	it("awards a close-call bonus once per hazard", () => {
@@ -250,7 +271,7 @@ describe("game", () => {
 		s.choice = ["guard", "swift", "lucky"];
 		choosePerk(s, "guard");
 		expect(s.choice).toBeNull();
-		expect(s.player.shield).toBe(true);
+		expect(s.player.shield).toBe(1);
 	});
 
 	it("Second Wind survives one hit, then is used up", () => {

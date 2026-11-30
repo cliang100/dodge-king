@@ -34,7 +34,8 @@ const SLOW_FACTOR = 0.5;
 export const WARNING_TIME = 0.7;
 
 export interface Player extends Circle {
-	shield: boolean;
+	/** Hits the shield can still block: 1, or 2 with a maxed shield upgrade. */
+	shield: number;
 	invulnerable: number;
 	moving: boolean;
 	dir: { x: number; y: number };
@@ -143,7 +144,7 @@ export function createGame(options: GameOptions = {}): GameState {
 			x: WIDTH / 2,
 			y: HEIGHT / 2,
 			r: 14,
-			shield: false,
+			shield: 0,
 			invulnerable: 0,
 			moving: false,
 			dir: { x: 0, y: -1 },
@@ -202,6 +203,8 @@ const magnetTime = (s: GameState) =>
 	MAGNET_TIME + 0.5 * s.upgrades.magnet + 4 * stacks(s, "bigMagnet");
 const slowTime = (s: GameState) => SLOW_TIME + 0.4 * s.upgrades.slow;
 const safeTime = (s: GameState) => 1 + 0.15 * s.upgrades.shield;
+const shieldHits = (s: GameState) =>
+	s.upgrades.shield === MAX_UPGRADE ? 2 : 1;
 const playerSpeed = (s: GameState) =>
 	PLAYER_SPEED * (1 + 0.12 * stacks(s, "swift"));
 const powerUpChance = (s: GameState) =>
@@ -212,7 +215,7 @@ export function choosePerk(s: GameState, perk: PerkId) {
 	if (!s.choice?.includes(perk)) return;
 	s.choice = null;
 	s.perks.push(perk);
-	if (perk === "guard") s.player.shield = true;
+	if (perk === "guard") s.player.shield = shieldHits(s);
 }
 
 export const levelAt = (time: number) => 1 + Math.floor(time / LEVEL_TIME);
@@ -249,7 +252,7 @@ function movePlayer(s: GameState, input: Input, dt: number): boolean {
 }
 
 const isActive: Record<PowerUp, (s: GameState) => boolean> = {
-	shield: (s) => s.player.shield,
+	shield: (s) => s.player.shield > 0,
 	magnet: (s) => s.magnet > 0,
 	slow: (s) => s.slow > 0,
 	bomb: () => false,
@@ -314,7 +317,7 @@ function collect(s: GameState, p: Pickup): GameEvent {
 			break;
 		}
 		case "shield":
-			s.player.shield = true;
+			s.player.shield = shieldHits(s);
 			break;
 		case "magnet":
 			s.magnet = magnetTime(s);
@@ -434,8 +437,8 @@ export function update(
 		return events;
 	}
 	const secondWind = s.perks.indexOf("secondWind");
-	if (player.shield || secondWind >= 0) {
-		if (player.shield) player.shield = false;
+	if (player.shield > 0 || secondWind >= 0) {
+		if (player.shield > 0) player.shield--;
 		else s.perks.splice(secondWind, 1);
 		player.invulnerable = safeTime(s);
 		s.hazards = s.hazards.filter((h) => h !== hit);

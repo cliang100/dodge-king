@@ -32,7 +32,8 @@ export const UPGRADES: Record<
 > = {
 	shield: {
 		name: "Shield",
-		effect: (l) => `${(1 + 0.15 * l).toFixed(2)} s safe after a block`,
+		effect: (l) =>
+			`${(1 + 0.15 * l).toFixed(2)} s safe after a block${l === MAX_UPGRADE ? ", blocks 2 hits" : ""}`,
 	},
 	magnet: {
 		name: "Magnet",

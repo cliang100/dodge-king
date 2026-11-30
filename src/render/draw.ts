@@ -149,12 +149,15 @@ function drawPlayer(
 		ctx.stroke();
 		ctx.globalAlpha = 1;
 	}
-	if (p.shield) {
+	if (p.shield > 0) {
 		ctx.strokeStyle = COLORS.shield;
 		ctx.lineWidth = 2;
 		ctx.globalAlpha = 0.6 + Math.sin(time * 6) * 0.3;
-		circle(ctx, p.x, p.y, p.r + 10);
-		ctx.stroke();
+		// One ring per hit the shield can still block.
+		for (let i = 0; i < p.shield; i++) {
+			circle(ctx, p.x, p.y, p.r + 10 + i * 6);
+			ctx.stroke();
+		}
 		ctx.globalAlpha = 1;
 	}
 }
