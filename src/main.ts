@@ -40,6 +40,7 @@ import { codeOf, FEEDBACK_GOLD, isCode, WELCOME_GOLD } from "./meta/referral";
 import { buttonAt, drawButtons } from "./render/buttons";
 import { draw, type Screen, text } from "./render/draw";
 import { createEffects, emit, stepEffects } from "./render/effects";
+import { icons } from "./render/icons";
 import { drawMap } from "./render/map";
 import { drawSnapshot } from "./render/spectate";
 import { king } from "./render/sprites";
@@ -150,33 +151,42 @@ function showMenu() {
 			[
 				{
 					label: "Survival",
+					icon: icons.survival,
 					action: startSurvival,
 					hint: "Endless. Pick a power every 3 levels.",
 				},
 				{
 					label: "Campaign",
+					icon: icons.campaign,
 					action: openMap,
 					hint: "Stages and bosses on a map.",
 				},
 				{
 					label: "Versus",
+					icon: icons.versus,
 					action: () => showVersus(),
 					hint: "Outlast up to 3 other players online.",
 				},
-				{ label: "Upgrades", action: showUpgrades },
-				{ label: "Skins", action: showSkins },
+				{ label: "Upgrades", icon: icons.upgrades, action: showUpgrades },
+				{ label: "Skins", icon: icons.skins, action: showSkins },
 				{
 					label: "Quests",
+					icon: icons.quests,
 					action: showQuests,
 					badge: ready > 0 && String(ready),
 				},
 			],
 			[
-				{ label: "Leaderboard", action: openLeaderboard },
-				{ label: "Shop", action: () => showShop() },
-				{ label: "Invite friends", action: showInvite },
+				{
+					label: "Leaderboard",
+					icon: icons.leaderboard,
+					action: openLeaderboard,
+				},
+				{ label: "Shop", icon: icons.shop, action: () => showShop() },
+				{ label: "Invite friends", icon: icons.invite, action: showInvite },
 				{
 					label: "Rate the game",
+					icon: icons.rate,
 					action: () => showRate(),
 					badge: !profile.feedback && `+${FEEDBACK_GOLD}`,
 				},
@@ -185,16 +195,18 @@ function showMenu() {
 	);
 }
 
-function showUpgrades() {
+function showUpgrades(bought?: UpgradeId) {
 	show(
 		upgradesPanel(
 			profile,
 			(id: UpgradeId) => {
-				playSound(buyUpgrade(profile, id) ? "buy" : "deny");
+				const ok = buyUpgrade(profile, id);
+				playSound(ok ? "buy" : "deny");
 				saveProfile(profile);
-				showUpgrades();
+				showUpgrades(ok ? id : undefined);
 			},
 			showMenu,
+			bought,
 		),
 		showMenu,
 	);

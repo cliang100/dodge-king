@@ -24,7 +24,10 @@ const PALETTE: Record<string, string> = {
 
 export type Sprite = HTMLCanvasElement;
 
-function build(rows: string[], overrides: Record<string, string> = {}): Sprite {
+export function build(
+	rows: string[],
+	overrides: Record<string, string> = {},
+): Sprite {
 	const canvas = document.createElement("canvas");
 	canvas.width = rows[0]?.length ?? 0;
 	canvas.height = rows.length;

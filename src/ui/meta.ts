@@ -8,8 +8,9 @@ import {
 	upgradeCost,
 } from "../meta/economy";
 import { type Profile, questsFor } from "../meta/profile";
+import { UPGRADE_ICONS } from "../render/icons";
 import { king } from "../render/sprites";
-import { gold } from "./panels";
+import { gold, icon } from "./panels";
 import { button, h } from "./ui";
 
 function header(title: string, p: Profile) {
@@ -28,14 +29,26 @@ export function upgradesPanel(
 	p: Profile,
 	onBuy: (id: UpgradeId) => void,
 	onBack: () => void,
+	/** Just bought: its row plays the level-up animation. */
+	bought?: UpgradeId,
 ) {
 	const rows = (Object.keys(UPGRADES) as UpgradeId[]).map((id) => {
 		const level = p.upgrades[id];
 		const maxed = level >= MAX_UPGRADE;
 		const cost = upgradeCost(level);
+		const levelBar = h(
+			"div",
+			{ class: "level-bar", "aria-hidden": "true" },
+			...Array.from({ length: MAX_UPGRADE }, (_, i) =>
+				h("span", {
+					class: i < level ? (i === MAX_UPGRADE - 1 ? "on super" : "on") : "",
+				}),
+			),
+		);
 		return h(
 			"div",
-			{ class: "list-row" },
+			{ class: id === bought ? "list-row bought" : "list-row" },
+			icon(UPGRADE_ICONS[id]),
 			h(
 				"div",
 				{ class: "list-text" },
@@ -45,11 +58,12 @@ export function upgradesPanel(
 					`${UPGRADES[id].name} `,
 					h("span", { class: "dim" }, `Lv ${level}/${MAX_UPGRADE}`),
 				),
+				levelBar,
 				h("span", { class: "dim" }, UPGRADES[id].effect(level)),
 				!maxed &&
 					h(
 						"span",
-						{ class: "dim" },
+						{ class: level === MAX_UPGRADE - 1 ? "dim next-super" : "dim" },
 						`Next: ${UPGRADES[id].effect(level + 1)}`,
 					),
 			),

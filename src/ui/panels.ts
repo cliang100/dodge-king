@@ -1,6 +1,8 @@
 import { goalText, type Stage } from "../game/campaign";
 import { PERKS, type PerkId } from "../game/perks";
 import type { RunResult } from "../meta/profile";
+import { iconUrl } from "../render/icons";
+import type { Sprite } from "../render/sprites";
 import { button, h } from "./ui";
 
 export const gold = (amount: number) =>
@@ -11,6 +13,7 @@ export interface MenuItem {
 	action: () => void;
 	badge?: string | false;
 	hint?: string;
+	icon?: Sprite;
 }
 
 export function menuPanel(
@@ -39,10 +42,17 @@ export function menuPanel(
 	);
 }
 
+export const icon = (sprite: Sprite) =>
+	h("img", { class: "icon", src: iconUrl(sprite), alt: "" });
+
 function itemLabel(item: MenuItem) {
-	const label = h("span", {}, item.label);
-	if (!item.badge) return label;
-	return h("span", {}, label, " ", h("span", { class: "badge" }, item.badge));
+	return h(
+		"span",
+		{ class: "item-label" },
+		item.icon && icon(item.icon),
+		h("span", {}, item.label),
+		item.badge && h("span", { class: "badge" }, item.badge),
+	);
 }
 
 export function pausePanel(onResume: () => void, onQuit: () => void) {

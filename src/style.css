@@ -361,8 +361,83 @@ kbd {
 	}
 }
 
+.icon {
+	width: 1.4em;
+	flex: none;
+	image-rendering: pixelated;
+	vertical-align: middle;
+}
+
+.list-row > .icon {
+	width: 2.2em;
+}
+
+.item-label {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4em;
+}
+
+.level-bar {
+	display: flex;
+	gap: 2px;
+	margin: 0.15em 0;
+}
+
+.level-bar > span {
+	flex: 1;
+	height: 0.45em;
+	border-radius: 2px;
+	background: rgb(245 245 245 / 0.15);
+}
+
+.level-bar > .on {
+	background: #ffb627;
+}
+
+.level-bar > .super {
+	background: #4cc9f0;
+	box-shadow: 0 0 6px #4cc9f0;
+}
+
+.next-super {
+	color: #4cc9f0;
+}
+
+.list-row.bought {
+	animation: bought 0.6s ease-out;
+}
+
+.list-row.bought .level-bar > .on:last-of-type,
+.list-row.bought .level-bar > .on:has(+ :not(.on)) {
+	animation: pop 0.6s ease-out;
+}
+
+@keyframes bought {
+	0% {
+		background: rgb(255 182 39 / 0.45);
+	}
+	100% {
+		background: transparent;
+	}
+}
+
+@keyframes pop {
+	0%,
+	30% {
+		background: #fff;
+		scale: 1 2;
+	}
+	100% {
+		scale: 1;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
-	.toast {
+	.toast,
+	.list-row.bought,
+	.list-row.bought .level-bar > span {
 		animation: none;
 	}
 	.panel button {

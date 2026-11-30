@@ -43,8 +43,9 @@ const sounds: Record<SoundName, (combo: number) => void> = {
 	},
 	back: () => tone(500, 0.08, "triangle", 300),
 	buy: () => {
-		for (const [i, f] of [784, 988, 1319].entries())
-			tone(f, 0.08, "square", f, i * 0.06);
+		for (const [i, f] of [523, 659, 784, 1047].entries())
+			tone(f, 0.09, "square", f, i * 0.05);
+		tone(1568, 0.35, "triangle", 2093, 0.2);
 	},
 	deny: () => tone(150, 0.18, "square", 110),
 	claim: () => {
