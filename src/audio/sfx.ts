@@ -24,7 +24,37 @@ function tone(
 	osc.stop(t + duration);
 }
 
-const sounds: Record<GameEvent["type"] | "start", (combo: number) => void> = {
+export type SoundName =
+	| GameEvent["type"]
+	| "start"
+	| "hover"
+	| "select"
+	| "back"
+	| "buy"
+	| "deny"
+	| "claim"
+	| "win";
+
+const sounds: Record<SoundName, (combo: number) => void> = {
+	hover: () => tone(1200, 0.03, "triangle"),
+	select: () => {
+		tone(660, 0.05);
+		tone(990, 0.08, "square", 990, 0.05);
+	},
+	back: () => tone(500, 0.08, "triangle", 300),
+	buy: () => {
+		for (const [i, f] of [784, 988, 1319].entries())
+			tone(f, 0.08, "square", f, i * 0.06);
+	},
+	deny: () => tone(150, 0.18, "square", 110),
+	claim: () => {
+		for (const [i, f] of [659, 880, 1047, 1319].entries())
+			tone(f, 0.09, "triangle", f, i * 0.07);
+	},
+	win: () => {
+		for (const [i, f] of [523, 659, 784, 1047, 784, 1047].entries())
+			tone(f, 0.14, "square", f, i * 0.12);
+	},
 	start: () => tone(440, 0.15, "square", 880),
 	coin: (combo) => {
 		const pitch = 2 ** ((combo - 1) / 6);
@@ -47,5 +77,4 @@ const sounds: Record<GameEvent["type"] | "start", (combo: number) => void> = {
 	},
 };
 
-export const playSound = (name: GameEvent["type"] | "start", combo = 1) =>
-	sounds[name](combo);
+export const playSound = (name: SoundName, combo = 1) => sounds[name](combo);
