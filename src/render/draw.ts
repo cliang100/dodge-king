@@ -23,6 +23,7 @@ export interface View {
 	game: GameState;
 	best: number;
 	skin: sprites.KingSprites;
+	canPause: boolean;
 	muted: boolean;
 	music: boolean;
 	touch: boolean;

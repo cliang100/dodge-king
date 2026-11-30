@@ -757,6 +757,7 @@ function frame(now: number) {
 		game,
 		best: profile.best,
 		skin: skinSprites(),
+		canPause: !match,
 		muted: isMuted(),
 		music: isMusicOn(),
 		touch: touch.matches,
@@ -828,7 +829,7 @@ window.addEventListener("keydown", (e) => {
 
 canvas.addEventListener("pointerdown", (e) => {
 	const { x, y } = toWorld(canvas, e);
-	const button = buttonAt(screen, x, y);
+	const button = buttonAt({ screen, canPause: !match }, x, y);
 	if (button === "pause") {
 		if (screen === "playing") pause();
 		else resume();
