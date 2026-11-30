@@ -63,19 +63,21 @@ export function createProfile(id: string): Profile {
 	};
 }
 
+// Merge so profiles saved by older versions pick up new fields.
+function withDefaults(saved: Partial<Profile>, fresh: Profile): Profile {
+	return {
+		...fresh,
+		...saved,
+		stats: { ...fresh.stats, ...saved.stats },
+		upgrades: { ...fresh.upgrades, ...saved.upgrades },
+	};
+}
+
 export function loadProfile(): Profile {
 	const fresh = createProfile(crypto.randomUUID());
 	try {
 		const saved = JSON.parse(load(KEY) ?? "null");
-		if (saved && typeof saved === "object") {
-			// Merge so profiles saved by older versions pick up new fields.
-			return {
-				...fresh,
-				...saved,
-				stats: { ...fresh.stats, ...saved.stats },
-				upgrades: { ...fresh.upgrades, ...saved.upgrades },
-			};
-		}
+		if (saved && typeof saved === "object") return withDefaults(saved, fresh);
 	} catch {
 		// a corrupt save starts over rather than breaking the game
 	}
@@ -84,6 +86,31 @@ export function loadProfile(): Profile {
 }
 
 export const saveProfile = (p: Profile) => save(KEY, JSON.stringify(p));
+
+const MAX_PROFILE_CHARS = 20_000;
+const isCount = (n: unknown, max: number): n is number =>
+	Number.isInteger(n) && (n as number) >= 0 && (n as number) <= max;
+
+/**
+ * Checks a profile sent to the server: right shape, sane numbers, small enough to store.
+ * shortcut: the client still computes gold, so a player can send any amount under the cap.
+ * Make runs and purchases server-checked before real-money purchases go live.
+ */
+export function parseProfile(value: unknown): Profile | null {
+	if (typeof value !== "object" || value === null || Array.isArray(value))
+		return null;
+	if (JSON.stringify(value).length > MAX_PROFILE_CHARS) return null;
+	const p = value as Partial<Profile>;
+	if (typeof p.id !== "string" || p.id.length > 64) return null;
+	if (!isCount(p.gold, 1_000_000_000) || !isCount(p.best, 10_000_000))
+		return null;
+	const fresh = createProfile(p.id);
+	const upgrades = p.upgrades as Record<string, unknown> | undefined;
+	if (typeof upgrades !== "object" || upgrades === null) return null;
+	for (const id of Object.keys(fresh.upgrades))
+		if (!isCount(upgrades[id], MAX_UPGRADE)) return null;
+	return withDefaults(p, fresh);
+}
 
 /** Rolls quest progress over at midnight. */
 export function questsFor(p: Profile, day: string) {
