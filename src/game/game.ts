@@ -1,4 +1,6 @@
 import { dashCooldown, type UpgradeId } from "../meta/economy";
+import { type Boss, createBoss, hurtBoss, stepBoss } from "./boss";
+import type { Stage } from "./campaign";
 import {
 	type Hazard,
 	hazardInterval,
@@ -43,7 +45,7 @@ export interface Player extends Circle {
 export type PowerUp = "shield" | "magnet" | "slow" | "bomb";
 
 export interface Pickup extends Circle {
-	kind: "coin" | PowerUp;
+	kind: "coin" | "orb" | PowerUp;
 	ttl: number;
 }
 
@@ -67,7 +69,9 @@ export interface GameEvent {
 		| "dash"
 		| "split"
 		| "close"
-		| "choice";
+		| "choice"
+		| "bossHit"
+		| "win";
 	x: number;
 	y: number;
 	combo?: number;
@@ -80,6 +84,7 @@ export interface GameOptions {
 	upgrades?: Upgrades;
 	/** Offer perk cards every few levels (survival only). */
 	perks?: boolean;
+	stage?: Stage;
 }
 
 /** Counted for daily quests and rewards. */
@@ -110,6 +115,10 @@ export interface GameState {
 	/** Perk cards on screen; the game waits until one is picked. */
 	choice: PerkId[] | null;
 	counters: RunCounters;
+	stage: Stage | null;
+	boss: Boss | null;
+	orbTimer: number;
+	won: boolean;
 }
 
 const NO_UPGRADES: Upgrades = {
@@ -120,10 +129,13 @@ const NO_UPGRADES: Upgrades = {
 	dash: 0,
 };
 
+const ORB_INTERVAL = 4;
+
 export function createGame(options: GameOptions = {}): GameState {
+	const stage = options.stage ?? null;
 	return {
 		time: 0,
-		level: 1,
+		level: stage?.level ?? 1,
 		bonus: 0,
 		combo: 0,
 		comboTimer: 0,
@@ -150,7 +162,32 @@ export function createGame(options: GameOptions = {}): GameState {
 		offerPerks: options.perks ?? false,
 		choice: null,
 		counters: { coins: 0, closeCalls: 0, powerUps: 0, dashes: 0 },
+		stage,
+		boss: stage?.goal.kind === "boss" ? createBoss(stage.goal.boss) : null,
+		orbTimer: 2,
+		won: false,
 	};
+}
+
+/** How far along the stage goal is, from 0 to 1. */
+export function goalProgress(s: GameState): number {
+	const goal = s.stage?.goal;
+	if (!goal) return 0;
+	switch (goal.kind) {
+		case "survive":
+			return Math.min(1, s.time / goal.seconds);
+		case "coins":
+			return Math.min(1, s.counters.coins / goal.count);
+		case "boss":
+			return s.boss ? 1 - s.boss.hp / s.boss.maxHp : 1;
+	}
+}
+
+function win(s: GameState, events: GameEvent[]) {
+	s.won = true;
+	s.hazards = [];
+	s.warnings = [];
+	events.push({ type: "win", x: s.player.x, y: s.player.y });
 }
 
 const stacks = (s: GameState, perk: PerkId) =>
@@ -218,6 +255,17 @@ const isActive: Record<PowerUp, (s: GameState) => boolean> = {
 	bomb: () => false,
 };
 
+function spawnOrb(rng: Rng): Pickup {
+	const m = 60;
+	return {
+		kind: "orb",
+		x: m + rng() * (WIDTH - 2 * m),
+		y: HEIGHT * 0.4 + rng() * (HEIGHT * 0.6 - m),
+		r: 12,
+		ttl: 8,
+	};
+}
+
 function spawnPickup(s: GameState, rng: Rng): Pickup | null {
 	if (s.pickups.length >= MAX_PICKUPS) return null;
 	const options = (Object.keys(isActive) as PowerUp[]).filter(
@@ -252,8 +300,10 @@ function pullCoins(pickups: Pickup[], to: Circle, range: number, dt: number) {
 function collect(s: GameState, p: Pickup): GameEvent {
 	const event: GameEvent = { type: p.kind, x: p.x, y: p.y };
 	if (p.kind === "coin") s.counters.coins++;
-	else s.counters.powerUps++;
+	else if (p.kind !== "orb") s.counters.powerUps++;
 	switch (p.kind) {
+		case "orb":
+			break;
 		case "coin": {
 			s.combo = s.comboTimer > 0 ? Math.min(MAX_COMBO, s.combo + 1) : 1;
 			s.comboTimer = COMBO_WINDOW;
@@ -289,10 +339,10 @@ export function update(
 ): GameEvent[] {
 	const events: GameEvent[] = [];
 	const { player } = s;
-	if (s.choice) return events;
+	if (s.choice || s.won) return events;
 
 	s.time += dt;
-	const level = levelAt(s.time);
+	const level = levelAt(s.time) + (s.stage ? s.stage.level - 1 : 0);
 	if (level > s.level) {
 		s.level = level;
 		events.push({ type: "level", x: player.x, y: player.y });
@@ -315,11 +365,23 @@ export function update(
 	for (const w of s.warnings) if (w.delay <= 0) s.hazards.push(w.hazard);
 	s.warnings = s.warnings.filter((w) => w.delay > 0);
 
-	s.hazardTimer -= worldDt;
-	if (s.hazardTimer <= 0) {
-		const hazard = spawnHazard(s.level, player, rng);
-		s.warnings.push({ hazard, delay: WARNING_TIME });
-		s.hazardTimer += hazardInterval(s.level);
+	if (s.boss) {
+		const shots = stepBoss(s.boss, player, s.level, worldDt, rng);
+		s.hazards.push(...shots.hazards);
+		for (const hazard of shots.lasers)
+			s.warnings.push({ hazard, delay: WARNING_TIME });
+		s.orbTimer -= dt;
+		if (s.orbTimer <= 0 && !s.pickups.some((p) => p.kind === "orb")) {
+			s.pickups.push(spawnOrb(rng));
+			s.orbTimer = ORB_INTERVAL;
+		}
+	} else {
+		s.hazardTimer -= worldDt;
+		if (s.hazardTimer <= 0) {
+			const hazard = spawnHazard(s.level, player, rng, s.stage?.kinds);
+			s.warnings.push({ hazard, delay: WARNING_TIME });
+			s.hazardTimer += hazardInterval(s.level);
+		}
 	}
 
 	s.pickupTimer -= dt;
@@ -343,12 +405,23 @@ export function update(
 		p.ttl -= dt;
 		if (!overlaps(player, p)) return p.ttl > 0;
 		events.push(collect(s, p));
+		if (p.kind === "orb" && s.boss) {
+			events.push({ type: "bossHit", x: s.boss.x, y: s.boss.y });
+			if (hurtBoss(s.boss)) win(s, events);
+		}
 		return false;
 	});
+	if (s.won) return events;
+	const goal = s.stage?.goal;
+	if (goal && goal.kind !== "boss" && goalProgress(s) >= 1) {
+		win(s, events);
+		return events;
+	}
 
 	if (player.invulnerable > 0 || player.dashTime > 0) return events;
 	const hit = s.hazards.find((h) => hits(player, h));
-	if (!hit) {
+	const touchedBoss = s.boss !== null && overlaps(player, s.boss);
+	if (!hit && !touchedBoss) {
 		for (const h of s.hazards) {
 			if (h.grazed || !hits(player, h, NEAR_MISS_RANGE)) continue;
 			h.grazed = true;

@@ -56,18 +56,15 @@ function edgePoint(rng: Rng) {
 	}
 }
 
-export function spawnHazard(level: number, target: Circle, rng: Rng): Hazard {
-	const kinds = unlockedKinds(level);
-	const kind = kinds[Math.floor(rng() * kinds.length)] ?? "arrow";
-	const { r, speed, spread, ttl } = STATS[kind];
-	if (kind === "laser") {
-		const vertical = rng() < 0.5;
-		const x = vertical ? target.x : 0;
-		const y = vertical ? 0 : target.y;
-		return { kind, x, y, r, vx: 0, vy: 0, ttl, vertical };
-	}
-	const { x, y } = edgePoint(rng);
-	const angle = Math.atan2(target.y - y, target.x - x) + (rng() - 0.5) * spread;
+/** A hazard of `kind` at (x, y) heading along `angle`. */
+export function makeHazard(
+	kind: HazardKind,
+	x: number,
+	y: number,
+	angle: number,
+	level: number,
+): Hazard {
+	const { r, speed, ttl } = STATS[kind];
 	const v = speed * speedScale(level);
 	return {
 		kind,
@@ -78,6 +75,35 @@ export function spawnHazard(level: number, target: Circle, rng: Rng): Hazard {
 		vy: Math.sin(angle) * v,
 		ttl,
 	};
+}
+
+/** A laser along the row or column through `target`. */
+export function makeLaser(target: Circle, vertical: boolean): Hazard {
+	const { r, ttl } = STATS.laser;
+	return {
+		kind: "laser",
+		x: vertical ? target.x : 0,
+		y: vertical ? 0 : target.y,
+		r,
+		vx: 0,
+		vy: 0,
+		ttl,
+		vertical,
+	};
+}
+
+export function spawnHazard(
+	level: number,
+	target: Circle,
+	rng: Rng,
+	allowed: HazardKind[] = unlockedKinds(level),
+): Hazard {
+	const kind = allowed[Math.floor(rng() * allowed.length)] ?? "arrow";
+	if (kind === "laser") return makeLaser(target, rng() < 0.5);
+	const { x, y } = edgePoint(rng);
+	const spread = (rng() - 0.5) * STATS[kind].spread;
+	const angle = Math.atan2(target.y - y, target.x - x) + spread;
+	return makeHazard(kind, x, y, angle, level);
 }
 
 export function moveHazard(

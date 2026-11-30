@@ -241,3 +241,65 @@ export function drawSprite(
 	ctx.drawImage(sprite, -w / 2, -h / 2, w, h);
 	ctx.restore();
 }
+
+export const orb = build([
+	"....w....",
+	"...wCC...",
+	"..wCCCc..",
+	".wCCCCCc.",
+	"wCCCCCCcc",
+	".cCCCCcc.",
+	"..cCCcc..",
+	"...ccc...",
+	"....c....",
+]);
+
+export const golem = build([
+	"......gggggggg......",
+	"....ggGGGGGGGGgg....",
+	"...gGGGGGGGGGGGGg...",
+	"..gGGGhGGGGGGGGGGg..",
+	"..gGGoooGGGGoooGGg..",
+	"..gGGoyoGGGGoyoGGg..",
+	"..gGGGGGGGGGGGGGGg..",
+	"...gGGGkkkkkkGGGg...",
+	"gggggGGGGGGGGGGggggg",
+	"gGGGgGGGGdGGGGGgGGGg",
+	"gGGGgGGGddGGGGGgGGGg",
+	"gGGGgGGGGGGGGhGgGGGg",
+	"gGGg.gGGGGGGGGg.gGGg",
+	"gGGg.gGGGGGGGGg.gGGg",
+	".gg..gGGGgGGGGg..gg.",
+	".....gGGg..gGGg.....",
+	"....gGGGg..gGGGg....",
+	"....ggggg..ggggg....",
+]);
+
+export const batQueen = [
+	build([
+		"......y.y.y.......",
+		"......yyyyy.......",
+		"P.....PpppP.....P.",
+		"PP...PppppppP..PP.",
+		"PpP..PpwppwpP.PpP.",
+		"PppPPPppppppPPPppP",
+		"PpppppppffppppppP.",
+		".PPpppppppppppPP..",
+		"...PPpppppppPP....",
+		".....PppppppP.....",
+		"......PP..PP......",
+	]),
+	build([
+		"......y.y.y.......",
+		"......yyyyy.......",
+		"......PpppP.......",
+		".....PppppppP.....",
+		"...PPPpwppwpPPP...",
+		".PPppPppppppPppPP.",
+		"PpppppppffppppppP.",
+		"PpPpppppppppppPpP.",
+		"P..PPpppppppPP..P.",
+		".....PppppppP.....",
+		"......PP..PP......",
+	]),
+];

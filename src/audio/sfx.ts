@@ -71,6 +71,11 @@ const sounds: Record<SoundName, (combo: number) => void> = {
 	block: () => tone(220, 0.25, "sawtooth", 110),
 	hit: () => tone(300, 0.7, "sawtooth", 40),
 	choice: () => tone(660, 0.3, "triangle", 1320),
+	orb: () => tone(1046, 0.2, "sine", 2093),
+	bossHit: () => {
+		tone(200, 0.3, "sawtooth", 60);
+		tone(1500, 0.15, "square", 400, 0.05);
+	},
 	level: () => {
 		for (const [i, f] of [523, 659, 784].entries())
 			tone(f, 0.12, "square", f, i * 0.1);

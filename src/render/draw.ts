@@ -1,5 +1,6 @@
+import { BOSSES, type Boss } from "../game/boss";
 import type { GameState, Pickup, PowerUp, Warning } from "../game/game";
-import { dashMax, magnetRange, scoreOf } from "../game/game";
+import { dashMax, goalProgress, magnetRange, scoreOf } from "../game/game";
 import type { Hazard } from "../game/hazards";
 import { type Circle, HEIGHT, WIDTH } from "../game/world";
 import { drawButtons } from "./buttons";
@@ -224,7 +225,9 @@ function drawPickup(ctx: CanvasRenderingContext2D, p: Pickup, time: number) {
 	const sprite =
 		p.kind === "coin"
 			? frame(sprites.coin, p.ttl * 8)
-			: POWER_UP_SPRITES[p.kind];
+			: p.kind === "orb"
+				? sprites.orb
+				: POWER_UP_SPRITES[p.kind];
 	drawSprite(ctx, sprite, p.x, p.y + bob, 2.5);
 }
 
@@ -282,9 +285,11 @@ function drawHud(ctx: CanvasRenderingContext2D, v: View) {
 	ctx.textAlign = "left";
 	text(ctx, `Score ${scoreOf(v.game)}`, 16, 14, 20);
 	ctx.textAlign = "center";
-	text(ctx, `Level ${v.game.level}`, WIDTH / 2, 14, 20);
+	const stage = v.game.stage;
+	text(ctx, stage ? stage.name : `Level ${v.game.level}`, WIDTH / 2, 14, 20);
 	ctx.textAlign = "right";
-	text(ctx, `Best ${v.best}`, WIDTH - 16, 14, 20);
+	if (stage) drawGoal(ctx, v.game);
+	else text(ctx, `Best ${v.best}`, WIDTH - 16, 14, 20);
 
 	const timers: [string, number, string][] = [
 		["MAGNET", v.game.magnet, COLORS.magnet],
@@ -301,6 +306,57 @@ function drawHud(ctx: CanvasRenderingContext2D, v: View) {
 		text(ctx, `${label} ${Math.ceil(remaining)}`, 16, y, 14, color);
 		y += 20;
 	}
+}
+
+function bar(
+	ctx: CanvasRenderingContext2D,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	fill: number,
+	color: string,
+) {
+	ctx.fillStyle = COLORS.outline;
+	ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+	ctx.fillStyle = color;
+	ctx.fillRect(x, y, w * fill, h);
+}
+
+function drawGoal(ctx: CanvasRenderingContext2D, s: GameState) {
+	const goal = s.stage?.goal;
+	if (!goal) return;
+	if (goal.kind === "boss") {
+		if (!s.boss) return;
+		const w = 360;
+		ctx.textAlign = "center";
+		text(ctx, BOSSES[s.boss.id].name, WIDTH / 2, 42, 14, COLORS.warning);
+		bar(
+			ctx,
+			WIDTH / 2 - w / 2,
+			62,
+			w,
+			10,
+			s.boss.hp / s.boss.maxHp,
+			COLORS.warning,
+		);
+		return;
+	}
+	const label =
+		goal.kind === "survive"
+			? `${Math.min(goal.seconds, Math.floor(s.time))} / ${goal.seconds} s`
+			: `${s.counters.coins} / ${goal.count} coins`;
+	text(ctx, label, WIDTH - 16, 14, 20, COLORS.coin);
+	bar(ctx, WIDTH - 176, 42, 160, 6, goalProgress(s), COLORS.coin);
+}
+
+function drawBoss(ctx: CanvasRenderingContext2D, boss: Boss, time: number) {
+	const sprite =
+		boss.id === "golem" ? sprites.golem : frame(sprites.batQueen, time * 6);
+	const scale = (boss.r * 2.4) / sprite.width;
+	if (boss.hurt > 0 && Math.floor(time * 30) % 2 === 0) ctx.globalAlpha = 0.4;
+	drawSprite(ctx, sprite, boss.x, boss.y + Math.sin(time * 2) * 4, scale);
+	ctx.globalAlpha = 1;
 }
 
 function drawOverlay(ctx: CanvasRenderingContext2D) {
@@ -320,6 +376,10 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 	for (const c of [...game.pickups, ...grounded]) drawShadow(ctx, c);
 	if (alive) drawShadow(ctx, game.player);
 	for (const p of game.pickups) drawPickup(ctx, p, game.time);
+	if (game.boss) {
+		drawShadow(ctx, game.boss);
+		drawBoss(ctx, game.boss, game.time);
+	}
 	for (const h of game.hazards) drawHazard(ctx, h);
 	if (alive) drawPlayer(ctx, game, v.skin);
 	for (const w of game.warnings) drawWarning(ctx, w);

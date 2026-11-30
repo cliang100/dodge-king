@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { STAGES } from "./campaign";
 import {
 	choosePerk,
 	createGame,
@@ -20,6 +21,12 @@ import {
 	unlockedKinds,
 } from "./hazards";
 import { HEIGHT, overlaps, WIDTH } from "./world";
+
+const stage = (id: string) => {
+	const found = STAGES.find((s) => s.id === id);
+	if (!found) throw new Error(`no stage ${id}`);
+	return found;
+};
 
 const idle: Input = { dx: 0, dy: 0, dash: false };
 const rng = () => 0.5;
@@ -257,6 +264,61 @@ describe("game", () => {
 		expect(types(update(s, idle, 0.01, rng))).toContain("block");
 		s.player.invulnerable = 0;
 		boulder();
+		expect(types(update(s, idle, 0.01, rng))).toContain("hit");
+	});
+
+	it("wins a survive stage when the timer runs out", () => {
+		const s = createGame({ stage: stage("gate") });
+		s.time = 29.99;
+		expect(types(update(s, idle, 0.02, rng))).toContain("win");
+		expect(s.won).toBe(true);
+		const time = s.time;
+		update(s, idle, 1, rng);
+		expect(s.time).toBe(time);
+	});
+
+	it("wins a coin stage on the last coin", () => {
+		const s = createGame({ stage: stage("yard") });
+		s.counters.coins = 11;
+		s.pickups.push({
+			kind: "coin",
+			x: s.player.x,
+			y: s.player.y,
+			r: 10,
+			ttl: 5,
+		});
+		expect(types(update(s, idle, 0.01, rng))).toContain("win");
+	});
+
+	it("hurts the boss with crystals and wins when its health runs out", () => {
+		const s = createGame({ stage: stage("golem") });
+		const boss = s.boss;
+		if (!boss) throw new Error("no boss");
+		boss.x = 100;
+		boss.y = 100;
+		boss.target = { x: 100, y: 100 };
+		const orb = () =>
+			s.pickups.push({
+				kind: "orb",
+				x: s.player.x,
+				y: s.player.y,
+				r: 12,
+				ttl: 5,
+			});
+		orb();
+		expect(types(update(s, idle, 0.01, rng))).toContain("bossHit");
+		expect(boss.hp).toBe(boss.maxHp - 1);
+		boss.hp = 1;
+		orb();
+		expect(types(update(s, idle, 0.01, rng))).toContain("win");
+	});
+
+	it("touching the boss ends the run", () => {
+		const s = createGame({ stage: stage("golem") });
+		if (!s.boss) throw new Error("no boss");
+		s.boss.x = s.player.x;
+		s.boss.y = s.player.y;
+		s.boss.target = { x: s.player.x, y: s.player.y };
 		expect(types(update(s, idle, 0.01, rng))).toContain("hit");
 	});
 

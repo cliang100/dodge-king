@@ -90,6 +90,21 @@ const BURSTS: Record<GameEvent["type"], Burst> = {
 	},
 	dash: { count: 8, speed: 90, colors: ["#ffffff", "#c8c3ff"], shake: 0 },
 	choice: { count: 0, speed: 0, colors: [], shake: 0 },
+	orb: { count: 16, speed: 160, colors: ["#4cc9f0", "#ffffff"], shake: 0 },
+	bossHit: {
+		count: 30,
+		speed: 240,
+		colors: ["#4cc9f0", "#ffffff", "#ffd23f"],
+		shake: 8,
+		text: "ZAP!",
+	},
+	win: {
+		count: 60,
+		speed: 300,
+		colors: ["#ffd23f", "#ffffff", "#ff5d73", "#4cc9f0"],
+		shake: 6,
+		text: "CLEAR!",
+	},
 };
 
 const GRAVITY = 300;
