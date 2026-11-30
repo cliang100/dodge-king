@@ -357,10 +357,11 @@ function drawBanner(ctx: CanvasRenderingContext2D, label: string, t: number) {
 
 function drawHud(ctx: CanvasRenderingContext2D, v: View) {
 	ctx.textBaseline = "top";
-	ctx.textAlign = "left";
-	text(ctx, `Score ${scoreOf(v.game)}`, 16, 14, 20);
-	ctx.textAlign = "center";
 	const d = v.game.dungeon;
+	ctx.textAlign = "left";
+	// Score only matters for survival records; the dungeon shows gold instead.
+	if (!d) text(ctx, `Score ${scoreOf(v.game)}`, 16, 14, 20);
+	ctx.textAlign = "center";
 	text(
 		ctx,
 		d ? `Floor ${d.floor.depth}` : `Level ${v.game.level}`,
