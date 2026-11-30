@@ -59,6 +59,8 @@ Narrowly missing a hazard gives a small bonus too.
 
 The leaderboard, versus rooms, invites and feedback run as Netlify Functions (`netlify/functions/`) backed by Netlify Blobs, so they only work on the deployed site or with `netlify dev`. Deploy previews use separate stores from production. Feedback can be read in the Netlify UI under Blobs, store `feedback`.
 
+**Accounts** (name and password) save the profile on the server, and only signed-in players can post to the leaderboard, under their account name. Passwords are hashed with PBKDF2 (600k rounds); sessions are signed tokens that last 90 days; 5 wrong passwords lock an account for 5 minutes. Accounts need a `SESSION_SECRET` environment variable in Netlify (Site configuration > Environment variables), a long random string such as the output of `openssl rand -base64 32`. Without it, sign-in replies "Accounts aren't set up". Changing it signs everyone out.
+
 Versus syncs by polling (each player posts a small snapshot every 0.4 s). That's fine for a handful of matches at once; a WebSocket server is the upgrade if it gets busy.
 
 ## Not done yet
