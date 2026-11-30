@@ -497,3 +497,18 @@ progress {
 .panel button.star.on {
 	color: #ffd23f;
 }
+
+/* Phones held upright: the canvas is a short band, so menus use the space below its title. */
+@media (orientation: portrait) {
+	#ui {
+		position: fixed;
+		top: calc(50dvh - 37.5vw + 17vw);
+		place-items: start center;
+		font-size: max(14px, 3.6cqw);
+	}
+
+	.menu {
+		margin-top: 0;
+		max-height: 100%;
+	}
+}
