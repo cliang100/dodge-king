@@ -27,19 +27,23 @@ import {
 	buyUpgrade,
 	claimLogin,
 	claimQuest,
+	claimReferrals,
 	clearStage,
 	freshSkins,
 	loadProfile,
 	openChest,
 	questsFor,
+	rewardFeedback,
 	saveProfile,
 } from "./meta/profile";
+import { codeOf, FEEDBACK_GOLD, isCode, WELCOME_GOLD } from "./meta/referral";
 import { buttonAt, drawButtons } from "./render/buttons";
 import { draw, type Screen, text } from "./render/draw";
 import { createEffects, emit, stepEffects } from "./render/effects";
 import { drawMap } from "./render/map";
 import { drawSnapshot } from "./render/spectate";
 import { king } from "./render/sprites";
+import { referralCount, reportReferral, sendFeedback } from "./social";
 import { load, save } from "./storage";
 import { loginPanel, questsPanel, skinsPanel, upgradesPanel } from "./ui/meta";
 import {
@@ -49,6 +53,7 @@ import {
 	resultsPanel,
 	stagePanel,
 } from "./ui/panels";
+import { invitePanel, ratePanel, shopPanel } from "./ui/social";
 import { hide, isOpen, show, toast } from "./ui/ui";
 import { lobbyPanel, standingsList, versusPanel } from "./ui/versus";
 import {
@@ -166,7 +171,16 @@ function showMenu() {
 					badge: ready > 0 && String(ready),
 				},
 			],
-			[{ label: "Leaderboard", action: openLeaderboard }],
+			[
+				{ label: "Leaderboard", action: openLeaderboard },
+				{ label: "Shop", action: () => showShop() },
+				{ label: "Invite friends", action: showInvite },
+				{
+					label: "Rate the game",
+					action: () => showRate(),
+					badge: !profile.feedback && `+${FEEDBACK_GOLD}`,
+				},
+			],
 		),
 	);
 }
@@ -358,6 +372,7 @@ function finishVersus() {
 	const extra = freshSkins(profile).map((s) => `New skin unlocked: ${s.name}`);
 	saveProfile(profile);
 	if (run.won) playSound("win");
+	reportInvite();
 	music("title");
 	leaveMatch();
 	show(
@@ -403,6 +418,122 @@ function watched() {
 	const target = list[watching % Math.max(1, list.length)];
 	const snap = target && match?.seen[target.id]?.snap;
 	return target && snap ? { name: target.name, snap } : null;
+}
+
+function showShop(status = "") {
+	show(
+		shopPanel(
+			profile.gold,
+			status,
+			() => {
+				playSound("deny");
+				showShop(
+					"Purchases aren't switched on yet. They need a payment account and player logins first.",
+				);
+			},
+			showMenu,
+		),
+		showMenu,
+	);
+}
+
+function showInvite() {
+	const code = codeOf(profile.id);
+	const link = `${location.origin}/?ref=${code}`;
+	let friends: number | null = null;
+	const render = () =>
+		show(
+			invitePanel(link, friends, profile.referral.claimed, {
+				copy: () => {
+					navigator.clipboard
+						?.writeText(link)
+						.then(() => toast("Link copied"))
+						.catch(() => toast("Couldn't copy, select the link instead"));
+				},
+				share:
+					"share" in navigator
+						? () => {
+								navigator
+									.share({
+										title: "Dodge King",
+										text: "Can you outlast me?",
+										url: link,
+									})
+									.catch(() => {});
+							}
+						: undefined,
+				claim: () => {
+					const gold = claimReferrals(profile, friends ?? 0);
+					if (gold) {
+						saveProfile(profile);
+						playSound("claim");
+						toast(`+${gold} gold`);
+					}
+					render();
+				},
+				back: showMenu,
+			}),
+			showMenu,
+		);
+	render();
+	referralCount(code)
+		.then((count) => {
+			friends = count;
+			if (isOpen()) render();
+		})
+		.catch(() => toast("Couldn't check invites right now"));
+}
+
+function showRate(status = "", busy = false) {
+	show(
+		ratePanel(
+			profile.feedback,
+			status,
+			(rating, text) => {
+				if (busy) return;
+				showRate("Sending...", true);
+				sendFeedback(profile.id, { rating, text })
+					.then(() => {
+						const gold = rewardFeedback(profile);
+						saveProfile(profile);
+						playSound("claim");
+						showRate(gold ? `Thanks! +${gold} gold` : "Thanks!");
+					})
+					.catch(() => showRate("Couldn't send it, try again"));
+			},
+			showMenu,
+		),
+		showMenu,
+	);
+}
+
+/** Remembers who invited this player, from a ?ref= link. */
+function readReferral() {
+	const url = new URL(location.href);
+	const code = url.searchParams.get("ref");
+	if (!code) return;
+	url.searchParams.delete("ref");
+	history.replaceState(null, "", url);
+	if (isCode(code) && !profile.referral.by && codeOf(profile.id) !== code) {
+		profile.referral.by = code;
+		saveProfile(profile);
+	}
+}
+
+/** Credits whoever invited this player, once they've finished a run. */
+function reportInvite() {
+	const { by, reported } = profile.referral;
+	if (!by || reported) return;
+	reportReferral(by, profile.id)
+		.then(() => {
+			profile.referral.reported = true;
+			profile.gold += WELCOME_GOLD;
+			saveProfile(profile);
+			toast(`Welcome gift from your friend: +${WELCOME_GOLD} gold`);
+		})
+		.catch(() => {
+			// tried again after the next run
+		});
 }
 
 function startSurvival() {
@@ -540,6 +671,7 @@ function finishRun() {
 	}
 	extra.push(...freshSkins(profile).map((s) => `New skin unlocked: ${s.name}`));
 	saveProfile(profile);
+	reportInvite();
 	music("title");
 	const retry = stageIndex;
 	show(
@@ -719,5 +851,6 @@ document.addEventListener("visibilitychange", () => {
 
 window.addEventListener("resize", resize);
 resize();
+readReferral();
 goMenu();
 requestAnimationFrame(frame);

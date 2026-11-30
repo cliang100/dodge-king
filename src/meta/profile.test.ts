@@ -11,10 +11,12 @@ import {
 	buyUpgrade,
 	claimLogin,
 	claimQuest,
+	claimReferrals,
 	clearStage,
 	createProfile,
 	freshSkins,
 	openChest,
+	rewardFeedback,
 } from "./profile";
 
 const run = (over: Partial<RunStats> = {}): RunStats => ({
@@ -96,6 +98,15 @@ describe("profile", () => {
 		expect(openChest(p, chest)).toBe(true);
 		expect(openChest(p, chest)).toBe(false);
 		expect(p.gold).toBe(150);
+	});
+
+	it("pays each referral once, up to the cap, and feedback once", () => {
+		const p = createProfile("a");
+		expect(claimReferrals(p, 2)).toBe(400);
+		expect(claimReferrals(p, 2)).toBe(0);
+		expect(claimReferrals(p, 50)).toBe(8 * 200);
+		expect(rewardFeedback(p)).toBe(100);
+		expect(rewardFeedback(p)).toBe(0);
 	});
 
 	it("announces each newly unlocked skin once", () => {

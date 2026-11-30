@@ -472,3 +472,28 @@ progress {
 	text-align: center;
 	text-transform: uppercase;
 }
+
+.panel textarea {
+	padding: 0.5em;
+	border: 0;
+	border-radius: 0.6em;
+	font: inherit;
+	resize: vertical;
+}
+
+.stars {
+	display: flex;
+	justify-content: center;
+	gap: 0.4em;
+}
+
+.panel button.star {
+	padding: 0 0.4em;
+	background: #3a3350;
+	color: #9a96b0;
+	font-size: 1.6em;
+}
+
+.panel button.star.on {
+	color: #ffd23f;
+}

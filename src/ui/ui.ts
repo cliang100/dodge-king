@@ -77,7 +77,10 @@ function focusables() {
 layer.addEventListener("keydown", (e) => {
 	// Keys the menu uses (and all typing) stay away from the game's own handlers;
 	// the rest, like M and N for sound, still work in menus.
-	if (e.target instanceof HTMLInputElement && e.code !== "Escape") {
+	const typing =
+		e.target instanceof HTMLInputElement ||
+		e.target instanceof HTMLTextAreaElement;
+	if (typing && e.code !== "Escape") {
 		e.stopPropagation();
 		return;
 	}

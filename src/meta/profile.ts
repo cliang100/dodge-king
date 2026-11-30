@@ -14,6 +14,7 @@ import {
 	type UpgradeId,
 	upgradeCost,
 } from "./economy";
+import { FEEDBACK_GOLD, MAX_REFERRALS, REFERRAL_GOLD } from "./referral";
 
 // shortcut: gold lives in localStorage, so players can edit it. Move the wallet
 // to a server with accounts before real-money purchases go live.
@@ -157,6 +158,25 @@ export function openChest(p: Profile, chest: Chest): boolean {
 	p.chests.push(chest.id);
 	p.gold += chest.gold;
 	return true;
+}
+
+/** Pays for friends who joined since the last claim, up to the cap. */
+export function claimReferrals(p: Profile, count: number): number {
+	const fresh = Math.max(
+		0,
+		Math.min(count, MAX_REFERRALS) - p.referral.claimed,
+	);
+	p.referral.claimed += fresh;
+	p.gold += fresh * REFERRAL_GOLD;
+	return fresh * REFERRAL_GOLD;
+}
+
+/** Thanks the player for feedback once, whatever the rating. */
+export function rewardFeedback(p: Profile): number {
+	if (p.feedback) return 0;
+	p.feedback = true;
+	p.gold += FEEDBACK_GOLD;
+	return FEEDBACK_GOLD;
 }
 
 export function buyUpgrade(p: Profile, id: UpgradeId): boolean {
