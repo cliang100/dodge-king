@@ -13,6 +13,7 @@ export interface View {
 	screen: Screen;
 	game: GameState;
 	best: number;
+	skin: sprites.KingSprites;
 	muted: boolean;
 	music: boolean;
 	touch: boolean;
@@ -96,15 +97,17 @@ function drawShadow(ctx: CanvasRenderingContext2D, c: Circle) {
 	ctx.fill();
 }
 
-function drawPlayer(ctx: CanvasRenderingContext2D, s: GameState) {
+function drawPlayer(
+	ctx: CanvasRenderingContext2D,
+	s: GameState,
+	skin: sprites.KingSprites,
+) {
 	const { player: p, time } = s;
 	const magnet = s.magnet > 0;
 	const max = dashMax(s);
 	const range = magnetRange(s);
 	if (p.invulnerable > 0 && Math.floor(time * 20) % 2 === 0) return;
-	const sprite = p.moving
-		? frame(sprites.kingWalk, time * 8)
-		: sprites.kingIdle;
+	const sprite = p.moving ? frame(skin.walk, time * 8) : skin.idle;
 	const bob = p.moving ? Math.abs(Math.sin(time * 16)) * 2 : Math.sin(time * 3);
 	if (p.dashTime > 0) {
 		for (let i = 3; i > 0; i--) {
@@ -318,7 +321,7 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 	if (alive) drawShadow(ctx, game.player);
 	for (const p of game.pickups) drawPickup(ctx, p, game.time);
 	for (const h of game.hazards) drawHazard(ctx, h);
-	if (alive) drawPlayer(ctx, game);
+	if (alive) drawPlayer(ctx, game, v.skin);
 	for (const w of game.warnings) drawWarning(ctx, w);
 	drawEffects(ctx, v.fx);
 	ctx.restore();
@@ -346,8 +349,8 @@ function drawTitle(ctx: CanvasRenderingContext2D, v: View) {
 	ctx.textBaseline = "middle";
 	text(ctx, "DODGE KING", WIDTH / 2, 62, 56, COLORS.crown);
 	const bob = Math.sin(v.clock * 3) * 5;
-	drawSprite(ctx, sprites.kingIdle, 120, 64 + bob, 3.5);
-	drawSprite(ctx, sprites.kingIdle, WIDTH - 120, 64 - bob, 3.5);
+	drawSprite(ctx, v.skin.idle, 120, 64 + bob, 3.5);
+	drawSprite(ctx, v.skin.idle, WIDTH - 120, 64 - bob, 3.5);
 	const hint = v.touch
 		? "Move: joystick   Dash: button"
 		: "Move: WASD/arrows   Dash: Shift/Space   Esc: pause   M/N: sound/music";

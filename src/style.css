@@ -166,7 +166,7 @@ dialog button {
 	flex-direction: column;
 	gap: 1.2cqw;
 	min-width: min(42cqw, 100%);
-	max-width: 100%;
+	max-width: min(62cqw, 100%);
 	max-height: 100%;
 	padding: 2.2cqw 3cqw;
 	overflow-y: auto;
@@ -179,6 +179,7 @@ dialog button {
 
 .panel.wide {
 	width: min(86cqw, 100%);
+	max-width: 100%;
 }
 
 .panel h2 {
@@ -315,7 +316,7 @@ dialog button {
 	font-size: 1.2em;
 }
 
-.card span span {
+.card-text {
 	font-weight: normal;
 }
 
@@ -365,4 +366,96 @@ kbd {
 	.panel button {
 		transition: none;
 	}
+}
+
+.list-row {
+	display: flex;
+	align-items: center;
+	gap: 1.5cqw;
+	padding: 0.6em 0;
+	border-top: 1px solid rgb(245 245 245 / 0.12);
+	text-align: left;
+}
+
+.list-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.2em;
+}
+
+.list-row > button {
+	min-width: 9em;
+}
+
+progress {
+	width: 100%;
+	height: 0.6em;
+	accent-color: #ffb627;
+}
+
+.skins {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(17cqw, 100%), 1fr));
+	gap: 1cqw;
+}
+
+.panel button.skin {
+	padding: 0.6em;
+	background: #3a3350;
+	color: #f5f5f5;
+}
+
+.panel button.skin.selected {
+	background: #ffb627;
+	color: #1b1330;
+}
+
+.skin > span {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.3em;
+}
+
+.skin .dim {
+	font-weight: normal;
+}
+
+.skin.selected .dim {
+	color: #4a2410;
+}
+
+.skin-img {
+	width: 4em;
+	image-rendering: pixelated;
+}
+
+.panel button.skin:disabled .skin-img {
+	filter: brightness(0) opacity(0.5);
+}
+
+.streak {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	gap: 0.4em;
+}
+
+.streak span {
+	display: flex;
+	flex-direction: column;
+	padding: 0.4em 0;
+	border-radius: 0.4em;
+	background: #3a3350;
+	color: #9a96b0;
+	font-size: 0.85em;
+}
+
+.streak span.got {
+	background: #ffb627;
+	color: #1b1330;
+}
+
+.big {
+	font-size: 1.6em;
 }

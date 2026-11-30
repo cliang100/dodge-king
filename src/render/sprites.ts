@@ -24,7 +24,7 @@ const PALETTE: Record<string, string> = {
 
 export type Sprite = HTMLCanvasElement;
 
-function build(rows: string[]): Sprite {
+function build(rows: string[], overrides: Record<string, string> = {}): Sprite {
 	const canvas = document.createElement("canvas");
 	canvas.width = rows[0]?.length ?? 0;
 	canvas.height = rows.length;
@@ -32,7 +32,7 @@ function build(rows: string[]): Sprite {
 	if (!ctx) return canvas;
 	for (const [y, row] of rows.entries()) {
 		for (const [x, ch] of [...row].entries()) {
-			const color = PALETTE[ch];
+			const color = overrides[ch] ?? PALETTE[ch];
 			if (!color) continue;
 			ctx.fillStyle = color;
 			ctx.fillRect(x, y, 1, 1);
@@ -58,16 +58,31 @@ const kingBody = [
 	"...RRRRRRRRRR...",
 ];
 
-export const kingIdle = build([
-	...kingBody,
-	"....bb....bb....",
-	"....bb....bb....",
-]);
+export interface KingSprites {
+	idle: Sprite;
+	walk: Sprite[];
+}
 
-export const kingWalk = [
-	build([...kingBody, "....bb....bb....", "..........bb...."]),
-	build([...kingBody, "....bb....bb....", "....bb.........."]),
-];
+const kings = new Map<string, KingSprites>();
+
+/** The king in a skin's colors, built once per skin. */
+export function king(id: string, colors: Record<string, string>): KingSprites {
+	let sprites = kings.get(id);
+	if (!sprites) {
+		sprites = {
+			idle: build(
+				[...kingBody, "....bb....bb....", "....bb....bb...."],
+				colors,
+			),
+			walk: [
+				build([...kingBody, "....bb....bb....", "..........bb...."], colors),
+				build([...kingBody, "....bb....bb....", "....bb.........."], colors),
+			],
+		};
+		kings.set(id, sprites);
+	}
+	return sprites;
+}
 
 export const bat = [
 	build([

@@ -14,11 +14,22 @@ import type { PerkId } from "./game/perks";
 import { HEIGHT, WIDTH } from "./game/world";
 import { bindInput, toWorld } from "./input/input";
 import { clearPendingScore, offerScore, openLeaderboard } from "./leaderboard";
-import { dayKey, type RunStats } from "./meta/economy";
-import { applyRun, loadProfile, saveProfile } from "./meta/profile";
+import { dayKey, type RunStats, SKINS, type UpgradeId } from "./meta/economy";
+import {
+	applyRun,
+	buyUpgrade,
+	claimLogin,
+	claimQuest,
+	freshSkins,
+	loadProfile,
+	questsFor,
+	saveProfile,
+} from "./meta/profile";
 import { buttonAt } from "./render/buttons";
 import { draw, type Screen } from "./render/draw";
 import { createEffects, emit, stepEffects } from "./render/effects";
+import { king } from "./render/sprites";
+import { loginPanel, questsPanel, skinsPanel, upgradesPanel } from "./ui/meta";
 import { choicePanel, menuPanel, pausePanel, resultsPanel } from "./ui/panels";
 import { hide, show } from "./ui/ui";
 
@@ -69,7 +80,24 @@ function goMenu() {
 	showMenu();
 }
 
+function claimable() {
+	const day = today();
+	return questsFor(profile, day).filter(
+		(q) =>
+			!profile.quests.claimed.includes(q.id) &&
+			(profile.quests.progress[q.id] ?? 0) >= q.target,
+	).length;
+}
+
 function showMenu() {
+	const reward = claimLogin(profile, today());
+	if (reward) {
+		saveProfile(profile);
+		playSound("claim");
+		show(loginPanel(profile.login.streak, reward, showMenu));
+		return;
+	}
+	const ready = claimable();
 	show(
 		menuPanel(
 			profile.gold,
@@ -79,10 +107,68 @@ function showMenu() {
 					action: startSurvival,
 					hint: "Endless. Pick a power every 3 levels.",
 				},
+				{ label: "Upgrades", action: showUpgrades },
+				{ label: "Skins", action: showSkins },
+				{
+					label: "Quests",
+					action: showQuests,
+					badge: ready > 0 && String(ready),
+				},
 			],
 			[{ label: "Leaderboard", action: openLeaderboard }],
 		),
 	);
+}
+
+function showUpgrades() {
+	show(
+		upgradesPanel(
+			profile,
+			(id: UpgradeId) => {
+				playSound(buyUpgrade(profile, id) ? "buy" : "deny");
+				saveProfile(profile);
+				showUpgrades();
+			},
+			showMenu,
+		),
+		showMenu,
+	);
+}
+
+function showSkins() {
+	show(
+		skinsPanel(
+			profile,
+			(id) => {
+				profile.skin = id;
+				saveProfile(profile);
+				showSkins();
+			},
+			showMenu,
+		),
+		showMenu,
+	);
+}
+
+function showQuests() {
+	show(
+		questsPanel(
+			profile,
+			today(),
+			(id) => {
+				if (claimQuest(profile, today(), id)) playSound("claim");
+				saveProfile(profile);
+				showQuests();
+			},
+			showMenu,
+		),
+		showMenu,
+	);
+}
+
+function skinSprites() {
+	const skin = SKINS.find((s) => s.id === profile.skin) ?? SKINS[0];
+	return skin ? king(skin.id, skin.colors) : king("classic", {});
 }
 
 function startSurvival() {
@@ -143,6 +229,7 @@ function finishRun() {
 	screen = "over";
 	const run = runStats();
 	const result = applyRun(profile, run, today());
+	const skins = freshSkins(profile).map((s) => `New skin unlocked: ${s.name}`);
 	saveProfile(profile);
 	music("title");
 	show(
@@ -153,6 +240,7 @@ function finishRun() {
 				`Level ${run.level}, ${Math.floor(run.time)} s`,
 			],
 			result,
+			extra: skins,
 			again: "Play again",
 			onAgain: startSurvival,
 			onMenu: goMenu,
@@ -188,6 +276,7 @@ function frame(now: number) {
 		screen,
 		game,
 		best: profile.best,
+		skin: skinSprites(),
 		muted: isMuted(),
 		music: isMusicOn(),
 		touch: touch.matches,

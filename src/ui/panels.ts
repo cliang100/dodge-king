@@ -105,7 +105,7 @@ export function choicePanel(perks: PerkId[], onPick: (perk: PerkId) => void) {
 						{},
 						h("kbd", {}, String(i + 1)),
 						h("strong", {}, PERKS[perk].name),
-						h("span", {}, PERKS[perk].text),
+						h("span", { class: "card-text" }, PERKS[perk].text),
 					),
 					() => onPick(perk),
 					{ class: "card" },
