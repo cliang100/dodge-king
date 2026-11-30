@@ -407,6 +407,25 @@ describe("hazards", () => {
 		expect(unlockedKinds(3)).toContain("bat");
 		expect(unlockedKinds(4)).toContain("laser");
 		expect(unlockedKinds(5)).toContain("splitter");
+		expect(unlockedKinds(6)).not.toContain("meteor");
+		expect(unlockedKinds(7)).toContain("meteor");
+		expect(unlockedKinds(9)).toContain("wall");
+	});
+
+	it("meteors land on the target", () => {
+		const target = { x: 321, y: 123, r: 14 };
+		const m = spawnHazard(7, target, rng, ["meteor"]);
+		expect(m).toMatchObject({ kind: "meteor", x: 321, y: 123 });
+		expect(hits(target, m)).toBe(true);
+	});
+
+	it("walls hit everywhere except their gap", () => {
+		const wall = spawnHazard(9, { x: 0, y: 0, r: 14 }, () => 0.25, ["wall"]);
+		expect(wall.vertical).toBe(true);
+		const at = (along: number) => ({ x: wall.x, y: along, r: 14 });
+		expect(hits(at(wall.y), wall)).toBe(false);
+		expect(hits(at(wall.y + 200), wall)).toBe(true);
+		expect(hits({ x: wall.x + 100, y: wall.y + 200, r: 14 }, wall)).toBe(false);
 	});
 
 	it("spawns faster at higher levels, with a floor", () => {

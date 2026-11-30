@@ -9,6 +9,9 @@ export const KINDS: HazardKind[] = [
 	"bat",
 	"laser",
 	"splitter",
+	// Append only: snapshots send the index.
+	"meteor",
+	"wall",
 ];
 export const SEND_EVERY = 0.4;
 
@@ -80,7 +83,7 @@ export function toSnap(s: GameState, alive: boolean): Snap {
 				KINDS.indexOf(h.kind),
 				Math.round(h.x),
 				Math.round(h.y),
-				h.kind === "laser"
+				h.kind === "laser" || h.kind === "wall"
 					? Number(!!h.vertical)
 					: Math.round(Math.atan2(h.vy, h.vx) * 100) / 100,
 			]),

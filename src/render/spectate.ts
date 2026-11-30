@@ -1,4 +1,5 @@
 // Draws an opponent's game from the snapshots the versus server relays.
+import { WALL_GAP } from "../game/hazards";
 import { HEIGHT, WIDTH } from "../game/world";
 import { KINDS } from "../versus/client";
 import type { Snap } from "../versus/rooms";
@@ -44,6 +45,25 @@ export function drawSnapshot(
 			ctx.fillStyle = "rgba(255, 77, 109, 0.7)";
 			if (extra) ctx.fillRect(hx - 12, 0, 24, HEIGHT);
 			else ctx.fillRect(0, hy - 12, WIDTH, 24);
+			continue;
+		}
+		if (name === "meteor") {
+			ctx.fillStyle = "rgba(255, 123, 37, 0.8)";
+			ctx.beginPath();
+			ctx.arc(hx, hy, 44, 0, Math.PI * 2);
+			ctx.fill();
+			continue;
+		}
+		if (name === "wall") {
+			// Two bars on either side of the gap at (hx, hy).
+			ctx.fillStyle = "rgba(255, 77, 109, 0.8)";
+			if (extra) {
+				ctx.fillRect(hx - 8, 0, 16, hy - WALL_GAP);
+				ctx.fillRect(hx - 8, hy + WALL_GAP, 16, HEIGHT);
+			} else {
+				ctx.fillRect(0, hy - 8, hx - WALL_GAP, 16);
+				ctx.fillRect(hx + WALL_GAP, hy - 8, WIDTH, 16);
+			}
 			continue;
 		}
 		const look = name ? SPRITES[name] : undefined;

@@ -1,7 +1,13 @@
 import type { Boss } from "../game/boss";
 import type { GameState, Pickup, PowerUp, Warning } from "../game/game";
-import { dashMax, goalProgress, magnetRange, scoreOf } from "../game/game";
-import type { Hazard } from "../game/hazards";
+import {
+	dashMax,
+	goalProgress,
+	magnetRange,
+	scoreOf,
+	WARNING_TIME,
+} from "../game/game";
+import { type Hazard, WALL_GAP } from "../game/hazards";
 import { type Circle, HEIGHT, WIDTH } from "../game/world";
 import { drawButtons } from "./buttons";
 import { BANNER_TIME, type Effects, FLASH_TIME } from "./effects";
@@ -44,6 +50,7 @@ const COLORS = {
 	magnet: "#ff6b6b",
 	slowTint: "rgba(76, 201, 240, 0.12)",
 	laser: "rgba(255, 77, 109, 0.55)",
+	meteor: "#ff7b25",
 	outline: "rgba(10, 9, 18, 0.75)",
 };
 
@@ -181,12 +188,46 @@ function drawHazard(ctx: CanvasRenderingContext2D, h: Hazard) {
 			drawSprite(ctx, sprites.splitter, h.x, h.y, 3.25 * pulse, angle);
 			break;
 		}
+		case "meteor":
+			ctx.globalAlpha = Math.min(1, h.ttl * 6);
+			ctx.fillStyle = COLORS.meteor;
+			circle(ctx, h.x, h.y, h.r);
+			ctx.fill();
+			ctx.fillStyle = COLORS.coin;
+			circle(ctx, h.x, h.y, h.r * 0.55);
+			ctx.fill();
+			ctx.globalAlpha = 1;
+			break;
+		case "wall":
+			drawWall(ctx, h);
+			break;
 		case "laser":
 			ctx.globalAlpha = Math.min(1, h.ttl * 8);
 			laserLine(ctx, h, h.r * 2 + 6, COLORS.laser);
 			laserLine(ctx, h, 4 + Math.random() * 3, COLORS.text);
 			ctx.globalAlpha = 1;
 			break;
+	}
+}
+
+const WALL_STEP = 20;
+
+/** A row of spikes across the arena, skipping the gap around h's position along it. */
+function drawWall(ctx: CanvasRenderingContext2D, h: Hazard) {
+	const span = h.vertical ? HEIGHT : WIDTH;
+	const gapAt = h.vertical ? h.y : h.x;
+	const angle = h.vertical
+		? h.vx > 0
+			? 0
+			: Math.PI
+		: h.vy > 0
+			? Math.PI / 2
+			: -Math.PI / 2;
+	for (let t = WALL_STEP / 2; t < span; t += WALL_STEP) {
+		if (Math.abs(t - gapAt) < WALL_GAP) continue;
+		const x = h.vertical ? h.x : t;
+		const y = h.vertical ? t : h.y;
+		drawSprite(ctx, sprites.arrow, x, y, 2, angle);
 	}
 }
 
@@ -206,6 +247,19 @@ function drawWarning(ctx: CanvasRenderingContext2D, w: Warning) {
 		ctx.globalAlpha = 0.35;
 		laserLine(ctx, w.hazard, 2, COLORS.warning);
 		ctx.globalAlpha = 1;
+	}
+	if (w.hazard.kind === "meteor") {
+		// A shrinking ring shows where it lands.
+		const h = w.hazard;
+		ctx.strokeStyle = COLORS.warning;
+		ctx.lineWidth = 3;
+		ctx.globalAlpha = 0.8;
+		circle(ctx, h.x, h.y, h.r);
+		ctx.stroke();
+		circle(ctx, h.x, h.y, h.r * (w.delay / WARNING_TIME));
+		ctx.stroke();
+		ctx.globalAlpha = 1;
+		return;
 	}
 	if (Math.floor(w.delay * 10) % 2 === 0) return;
 	const m = 18;
@@ -384,7 +438,9 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 	ctx.save();
 	ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
 	drawBackground(ctx, game.level);
-	const grounded = game.hazards.filter((h) => h.kind !== "laser");
+	const grounded = game.hazards.filter(
+		(h) => !["laser", "meteor", "wall"].includes(h.kind),
+	);
 	for (const c of [...game.pickups, ...grounded]) drawShadow(ctx, c);
 	if (alive) drawShadow(ctx, game.player);
 	for (const p of game.pickups) drawPickup(ctx, p, game.time);
