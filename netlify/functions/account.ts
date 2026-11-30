@@ -125,9 +125,9 @@ export async function handle(
 	if (account && account.lockedUntil > now)
 		return bad("Too many wrong passwords. Try again in a few minutes", 429);
 	// Hash even for unknown names, so response time doesn't reveal which names exist.
-	const ok = account
-		? await checkPassword(password, account.salt, account.hash)
-		: (await hashPassword(password), false);
+	let ok = false;
+	if (account) ok = await checkPassword(password, account.salt, account.hash);
+	else await hashPassword(password);
 	if (!account || !ok) {
 		if (account) {
 			await change<Account>(store, key, (current) => {
