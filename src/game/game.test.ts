@@ -20,6 +20,7 @@ import {
 	spawnHazard,
 	unlockedKinds,
 } from "./hazards";
+import { perkSummary } from "./perks";
 import { HEIGHT, overlaps, WIDTH } from "./world";
 
 const stage = (id: string) => {
@@ -316,6 +317,12 @@ describe("game", () => {
 		choosePerk(s, "guard");
 		expect(s.choice).toBeNull();
 		expect(s.player.shield).toBe(1);
+	});
+
+	it("summarizes picked powers with stack counts", () => {
+		expect(perkSummary(["swift", "lucky", "swift"])).toBe(
+			"Swift Feet x2, Lucky",
+		);
 	});
 
 	it("Second Wind survives one hit, then is used up", () => {

@@ -8,6 +8,7 @@ import {
 	WARNING_TIME,
 } from "../game/game";
 import { type Hazard, WALL_GAP } from "../game/hazards";
+import { perkSummary } from "../game/perks";
 import { type Circle, HEIGHT, WIDTH } from "../game/world";
 import { drawButtons } from "./buttons";
 import { BANNER_TIME, type Effects, FLASH_TIME } from "./effects";
@@ -372,6 +373,10 @@ function drawHud(ctx: CanvasRenderingContext2D, v: View) {
 		if (remaining <= 0) continue;
 		text(ctx, `${label} ${Math.ceil(remaining)}`, 16, y, 14, color);
 		y += 20;
+	}
+	if (v.game.perks.length > 0) {
+		ctx.textBaseline = "bottom";
+		text(ctx, perkSummary(v.game.perks), 16, HEIGHT - 12, 13, COLORS.dim);
 	}
 }
 

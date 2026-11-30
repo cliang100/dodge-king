@@ -750,7 +750,7 @@ function frame(now: number) {
 			emit(fx, event);
 			if (event.type === "level") setTempo(game.level);
 			if (event.type === "choice" && game.choice)
-				show(choicePanel(game.choice, pick));
+				show(choicePanel(game.level, game.perks, game.choice, pick));
 			if (event.type === "hit") {
 				gameOver();
 				if (match) {

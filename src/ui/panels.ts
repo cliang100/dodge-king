@@ -1,5 +1,5 @@
 import { goalText, type Stage } from "../game/campaign";
-import { PERKS, type PerkId } from "../game/perks";
+import { PERKS, type PerkId, perkSummary } from "../game/perks";
 import type { RunResult } from "../meta/profile";
 import { iconUrl } from "../render/icons";
 import type { Sprite } from "../render/sprites";
@@ -191,11 +191,23 @@ export function stagePanel(
 	);
 }
 
-export function choicePanel(perks: PerkId[], onPick: (perk: PerkId) => void) {
+export function choicePanel(
+	level: number,
+	owned: PerkId[],
+	perks: PerkId[],
+	onPick: (perk: PerkId) => void,
+) {
 	return h(
 		"div",
-		{ class: "panel wide" },
-		h("h2", {}, "Choose a power"),
+		{ class: "panel wide choice" },
+		h("h2", {}, `Level ${level}: choose a power`),
+		h(
+			"p",
+			{ class: "dim" },
+			owned.length
+				? `Yours so far: ${perkSummary(owned)}`
+				: "Powers stack and last until this run ends.",
+		),
 		h(
 			"div",
 			{ class: "cards" },

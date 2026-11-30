@@ -30,6 +30,15 @@ export const PERKS: Record<PerkId, { name: string; text: string }> = {
 
 export const CHOICE_EVERY = 3;
 
+/** "Swift Feet x2, Lucky": the powers picked so far this run. */
+export function perkSummary(perks: PerkId[]): string {
+	const counts = new Map<PerkId, number>();
+	for (const p of perks) counts.set(p, (counts.get(p) ?? 0) + 1);
+	return [...counts]
+		.map(([p, n]) => (n > 1 ? `${PERKS[p].name} x${n}` : PERKS[p].name))
+		.join(", ");
+}
+
 /** Three different perks to choose from. */
 export function rollPerks(rng: Rng): PerkId[] {
 	const pool = Object.keys(PERKS) as PerkId[];

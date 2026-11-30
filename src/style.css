@@ -322,6 +322,26 @@ dialog button {
 	font-weight: normal;
 }
 
+/* Cards deal in one after another so the pick feels like an event, not a menu. */
+.choice .card {
+	animation: deal 0.35s ease-out backwards;
+}
+
+.choice .card:nth-child(2) {
+	animation-delay: 0.1s;
+}
+
+.choice .card:nth-child(3) {
+	animation-delay: 0.2s;
+}
+
+@keyframes deal {
+	from {
+		opacity: 0;
+		transform: translateY(2em) rotate(-6deg) scale(0.85);
+	}
+}
+
 kbd {
 	align-self: center;
 	padding: 0 0.4em;
@@ -436,6 +456,7 @@ kbd {
 
 @media (prefers-reduced-motion: reduce) {
 	.toast,
+	.choice .card,
 	.list-row.bought,
 	.list-row.bought .level-bar > span {
 		animation: none;
