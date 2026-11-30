@@ -1,0 +1,116 @@
+import { PERKS, type PerkId } from "../game/perks";
+import type { RunResult } from "../meta/profile";
+import { button, h } from "./ui";
+
+export const gold = (amount: number) =>
+	h("span", { class: "gold" }, `${amount.toLocaleString()} gold`);
+
+export interface MenuItem {
+	label: string;
+	action: () => void;
+	badge?: string | false;
+	hint?: string;
+}
+
+export function menuPanel(
+	goldAmount: number,
+	items: MenuItem[],
+	footer: MenuItem[],
+) {
+	return h(
+		"div",
+		{ class: "panel menu" },
+		h("div", { class: "menu-gold" }, gold(goldAmount)),
+		h(
+			"nav",
+			{ class: "menu-list", "aria-label": "Main menu" },
+			...items.map((item) =>
+				button(itemLabel(item), item.action, { title: item.hint }),
+			),
+		),
+		h(
+			"div",
+			{ class: "menu-footer" },
+			...footer.map((item) =>
+				button(itemLabel(item), item.action, { class: "small" }),
+			),
+		),
+	);
+}
+
+function itemLabel(item: MenuItem) {
+	const label = h("span", {}, item.label);
+	if (!item.badge) return label;
+	return h("span", {}, label, " ", h("span", { class: "badge" }, item.badge));
+}
+
+export function pausePanel(onResume: () => void, onQuit: () => void) {
+	return h(
+		"div",
+		{ class: "panel" },
+		h("h2", {}, "Paused"),
+		button("Resume", onResume),
+		button("Quit to menu", onQuit, { class: "secondary" }),
+		h("p", { class: "dim" }, "Quitting ends the run without a reward."),
+	);
+}
+
+export interface ResultsView {
+	title: string;
+	lines: string[];
+	result: RunResult;
+	extra?: string[];
+	again: string;
+	onAgain: () => void;
+	onMenu: () => void;
+}
+
+export function resultsPanel(v: ResultsView) {
+	return h(
+		"div",
+		{ class: "panel" },
+		h("h2", {}, v.title),
+		...v.lines.map((line) => h("p", {}, line)),
+		v.result.newBest && h("p", { class: "highlight" }, "New best!"),
+		h("p", {}, "Earned ", gold(v.result.gold)),
+		...v.result.milestones.map(([s, g]) =>
+			h(
+				"p",
+				{ class: "highlight" },
+				`Survived ${s} s for the first time: +${g} gold`,
+			),
+		),
+		...(v.extra ?? []).map((line) => h("p", { class: "highlight" }, line)),
+		h(
+			"div",
+			{ class: "row" },
+			button(v.again, v.onAgain),
+			button("Menu", v.onMenu, { class: "secondary" }),
+		),
+	);
+}
+
+export function choicePanel(perks: PerkId[], onPick: (perk: PerkId) => void) {
+	return h(
+		"div",
+		{ class: "panel wide" },
+		h("h2", {}, "Choose a power"),
+		h(
+			"div",
+			{ class: "cards" },
+			...perks.map((perk, i) =>
+				button(
+					h(
+						"span",
+						{},
+						h("kbd", {}, String(i + 1)),
+						h("strong", {}, PERKS[perk].name),
+						h("span", {}, PERKS[perk].text),
+					),
+					() => onPick(perk),
+					{ class: "card" },
+				),
+			),
+		),
+	);
+}

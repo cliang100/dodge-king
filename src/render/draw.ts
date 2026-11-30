@@ -7,13 +7,12 @@ import { BANNER_TIME, type Effects, FLASH_TIME } from "./effects";
 import * as sprites from "./sprites";
 import { drawSprite } from "./sprites";
 
-export type Screen = "title" | "playing" | "paused" | "dying" | "over";
+export type Screen = "menu" | "playing" | "paused" | "dying" | "over";
 
 export interface View {
 	screen: Screen;
 	game: GameState;
 	best: number;
-	newBest: boolean;
 	muted: boolean;
 	music: boolean;
 	touch: boolean;
@@ -301,25 +300,13 @@ function drawHud(ctx: CanvasRenderingContext2D, v: View) {
 	}
 }
 
-function drawOverlay(
-	ctx: CanvasRenderingContext2D,
-	lines: [string, number, string?][],
-	offset = 0,
-) {
+function drawOverlay(ctx: CanvasRenderingContext2D) {
 	ctx.fillStyle = COLORS.overlay;
 	ctx.fillRect(0, 0, WIDTH, HEIGHT);
-	ctx.textAlign = "center";
-	ctx.textBaseline = "middle";
-	let y = HEIGHT / 2 - (lines.length - 1) * 24 + offset;
-	for (const [value, size, color] of lines) {
-		text(ctx, value, WIDTH / 2, y, size, color);
-		y += 48;
-	}
 }
 
 export function draw(ctx: CanvasRenderingContext2D, v: View) {
 	const { game } = v;
-	const go = v.touch ? "Tap" : "Press Enter or click";
 	const alive = v.screen === "playing" || v.screen === "paused";
 	const shake = v.fx.shake;
 	ctx.imageSmoothingEnabled = false;
@@ -345,62 +332,24 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 		ctx.fillRect(0, 0, WIDTH, HEIGHT);
 		ctx.globalAlpha = 1;
 	}
-	drawHud(ctx, v);
+	if (v.screen !== "menu") drawHud(ctx, v);
 	if (v.fx.banner > 0) drawBanner(ctx, game.level, v.fx.banner);
 
-	switch (v.screen) {
-		case "title":
-			drawOverlay(
-				ctx,
-				[
-					["DODGE KING", 64, COLORS.crown],
-					[
-						v.touch ? "Move: joystick" : "Move: WASD or arrow keys",
-						18,
-						COLORS.dim,
-					],
-					[
-						v.touch ? "Dash: dash button" : "Dash: Shift or Space",
-						18,
-						COLORS.dim,
-					],
-					[
-						v.touch
-							? "Scores, sound, music, pause: bottom right"
-							: "Esc: pause   M: sound   N: music   L: scores",
-						18,
-						COLORS.dim,
-					],
-					[`${go} to start`, 22],
-				],
-				40,
-			);
-			drawSprite(
-				ctx,
-				sprites.kingIdle,
-				WIDTH / 2,
-				160 + Math.sin(v.clock * 3) * 6,
-				5,
-			);
-			break;
-		case "paused":
-			drawOverlay(ctx, [
-				["Paused", 48],
-				[`${go} to resume`, 22],
-			]);
-			break;
-		case "over":
-			drawOverlay(ctx, [
-				["Game Over", 52, COLORS.robe],
-				[`Score ${scoreOf(game)}`, 26],
-				[
-					v.newBest ? "New best!" : `Best ${v.best}`,
-					22,
-					v.newBest ? COLORS.coin : COLORS.dim,
-				],
-				[`${go} to play again`, 22],
-			]);
-			break;
-	}
+	if (v.screen === "menu") drawTitle(ctx, v);
+	else if (v.screen === "paused" || v.screen === "over") drawOverlay(ctx);
 	drawButtons(ctx, v);
+}
+
+function drawTitle(ctx: CanvasRenderingContext2D, v: View) {
+	drawOverlay(ctx);
+	ctx.textAlign = "center";
+	ctx.textBaseline = "middle";
+	text(ctx, "DODGE KING", WIDTH / 2, 62, 56, COLORS.crown);
+	const bob = Math.sin(v.clock * 3) * 5;
+	drawSprite(ctx, sprites.kingIdle, 120, 64 + bob, 3.5);
+	drawSprite(ctx, sprites.kingIdle, WIDTH - 120, 64 - bob, 3.5);
+	const hint = v.touch
+		? "Move: joystick   Dash: button"
+		: "Move: WASD/arrows   Dash: Shift/Space   Esc: pause   M/N: sound/music";
+	text(ctx, hint, WIDTH / 2, 112, 13, COLORS.dim);
 }

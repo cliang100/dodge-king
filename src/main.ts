@@ -2,22 +2,26 @@ import "./style.css";
 import { isMuted, toggleMute, unlockAudio } from "./audio/engine";
 import {
 	isMusicOn,
+	type Song,
 	setTempo,
 	startMusic,
 	stopMusic,
 	toggleMusic,
 } from "./audio/music";
 import { playSound } from "./audio/sfx";
-import { createGame, scoreOf, update } from "./game/game";
+import { choosePerk, createGame, scoreOf, update } from "./game/game";
+import type { PerkId } from "./game/perks";
 import { HEIGHT, WIDTH } from "./game/world";
 import { bindInput, toWorld } from "./input/input";
 import { clearPendingScore, offerScore, openLeaderboard } from "./leaderboard";
+import { dayKey, type RunStats } from "./meta/economy";
+import { applyRun, loadProfile, saveProfile } from "./meta/profile";
 import { buttonAt } from "./render/buttons";
 import { draw, type Screen } from "./render/draw";
 import { createEffects, emit, stepEffects } from "./render/effects";
-import { load, save } from "./storage";
+import { choicePanel, menuPanel, pausePanel, resultsPanel } from "./ui/panels";
+import { hide, show } from "./ui/ui";
 
-const BEST_KEY = "dodge-king:best";
 const MAX_DT = 0.05;
 const DEATH_TIME = 0.9;
 const DEATH_SLOWMO = 0.3;
@@ -33,13 +37,15 @@ const { canvas, ctx } = getCanvas();
 const readInput = bindInput();
 const touch = matchMedia("(pointer: coarse)");
 const controls = document.querySelector<HTMLElement>("#controls");
-let game = createGame();
 const fx = createEffects(
 	matchMedia("(prefers-reduced-motion: reduce)").matches,
 );
-let screen: Screen = "title";
-let best = Number(load(BEST_KEY)) || 0;
-let newBest = false;
+const profile = loadProfile();
+const today = () => dayKey(new Date());
+
+let game = createGame();
+let screen: Screen = "menu";
+let song: Song = "title";
 let deathTimer = 0;
 let last = performance.now();
 
@@ -50,44 +56,110 @@ function resize() {
 	ctx.setTransform(scale, 0, 0, scale, 0, 0);
 }
 
-function advance() {
-	unlockAudio();
-	if (screen === "playing" || screen === "dying") return;
+function music(name: Song, fromTop = true) {
+	song = name;
+	startMusic(fromTop, name);
+}
+
+function goMenu() {
+	screen = "menu";
+	game = createGame();
+	stopMusic();
+	music("title");
+	showMenu();
+}
+
+function showMenu() {
+	show(
+		menuPanel(
+			profile.gold,
+			[
+				{
+					label: "Survival",
+					action: startSurvival,
+					hint: "Endless. Pick a power every 3 levels.",
+				},
+			],
+			[{ label: "Leaderboard", action: openLeaderboard }],
+		),
+	);
+}
+
+function startSurvival() {
+	game = createGame({ upgrades: profile.upgrades, perks: true });
+	begin();
+}
+
+function begin() {
 	readInput();
-	if (screen === "paused") {
-		screen = "playing";
-		startMusic(false);
-	} else {
-		game = createGame();
-		newBest = false;
-		clearPendingScore();
-		screen = "playing";
-		playSound("start");
-		setTempo(1);
-		startMusic(true);
-	}
+	hide();
+	clearPendingScore();
+	screen = "playing";
+	playSound("start");
+	setTempo(1);
+	stopMusic();
+	music("game");
 }
 
 function pause() {
+	if (screen !== "playing" || game.choice) return;
 	screen = "paused";
 	stopMusic();
+	show(pausePanel(resume, goMenu), resume);
 }
 
-function togglePause() {
-	if (screen === "playing") pause();
-	else if (screen === "paused") advance();
+function resume() {
+	if (screen !== "paused") return;
+	hide();
+	readInput();
+	screen = "playing";
+	music("game", false);
+}
+
+function pick(perk: PerkId) {
+	choosePerk(game, perk);
+	hide();
+	readInput();
 }
 
 function gameOver() {
 	screen = "dying";
 	deathTimer = DEATH_TIME;
 	stopMusic();
-	const score = scoreOf(game);
-	if (score > best) {
-		best = score;
-		newBest = true;
-		save(BEST_KEY, String(best));
-	}
+}
+
+function runStats(): RunStats {
+	return {
+		mode: "survival",
+		time: game.time,
+		level: game.level,
+		score: scoreOf(game),
+		won: false,
+		...game.counters,
+	};
+}
+
+function finishRun() {
+	screen = "over";
+	const run = runStats();
+	const result = applyRun(profile, run, today());
+	saveProfile(profile);
+	music("title");
+	show(
+		resultsPanel({
+			title: "Game Over",
+			lines: [
+				`Score ${run.score}`,
+				`Level ${run.level}, ${Math.floor(run.time)} s`,
+			],
+			result,
+			again: "Play again",
+			onAgain: startSurvival,
+			onMenu: goMenu,
+		}),
+		goMenu,
+	);
+	offerScore(run.score, () => screen === "over");
 }
 
 function frame(now: number) {
@@ -98,25 +170,24 @@ function frame(now: number) {
 			playSound(event.type, event.combo);
 			emit(fx, event);
 			if (event.type === "level") setTempo(game.level);
+			if (event.type === "choice" && game.choice)
+				show(choicePanel(game.choice, pick));
 			if (event.type === "hit") gameOver();
 		}
 	}
 	if (screen === "dying") {
 		deathTimer -= dt;
-		if (deathTimer <= 0) {
-			screen = "over";
-			offerScore(scoreOf(game), () => screen === "over");
-		}
+		if (deathTimer <= 0) finishRun();
 	}
 	if (screen !== "paused") {
 		stepEffects(fx, screen === "dying" ? dt * DEATH_SLOWMO : dt);
 	}
-	if (controls) controls.hidden = !touch.matches || screen !== "playing";
+	if (controls)
+		controls.hidden = !touch.matches || screen !== "playing" || !!game.choice;
 	draw(ctx, {
 		screen,
 		game,
-		best,
-		newBest,
+		best: profile.best,
 		muted: isMuted(),
 		music: isMusicOn(),
 		touch: touch.matches,
@@ -126,18 +197,23 @@ function frame(now: number) {
 	requestAnimationFrame(frame);
 }
 
+// Browsers only allow sound after a gesture, so the title music starts on the first one.
+function firstGesture() {
+	unlockAudio();
+	if (screen === "menu" || screen === "over") music(song, false);
+}
+window.addEventListener("pointerdown", firstGesture, { capture: true });
+window.addEventListener("keydown", firstGesture, { capture: true });
+
 window.addEventListener("keydown", (e) => {
 	if (e.repeat) return;
-	if (e.code === "Enter" || e.code === "Space") {
-		e.preventDefault();
-		advance();
-	} else if (e.code === "Escape" || e.code === "KeyP") {
-		togglePause();
+	if (e.code === "Escape" || e.code === "KeyP") {
+		if (screen === "playing") pause();
 	} else if (e.code === "KeyM") {
 		toggleMute();
 	} else if (e.code === "KeyN") {
 		toggleMusic();
-	} else if (e.code === "KeyL" && (screen === "title" || screen === "over")) {
+	} else if (e.code === "KeyL" && (screen === "menu" || screen === "over")) {
 		openLeaderboard();
 	}
 });
@@ -145,18 +221,19 @@ window.addEventListener("keydown", (e) => {
 canvas.addEventListener("pointerdown", (e) => {
 	const { x, y } = toWorld(canvas, e);
 	const button = buttonAt(screen, x, y);
-	if (button === "pause") togglePause();
-	else if (button === "sound") toggleMute();
+	if (button === "pause") {
+		if (screen === "playing") pause();
+		else resume();
+	} else if (button === "sound") toggleMute();
 	else if (button === "music") toggleMusic();
 	else if (button === "scores") openLeaderboard();
-	else if (screen !== "playing") advance();
-	unlockAudio();
 });
 
 document.addEventListener("visibilitychange", () => {
-	if (document.hidden && screen === "playing") pause();
+	if (document.hidden) pause();
 });
 
 window.addEventListener("resize", resize);
 resize();
+goMenu();
 requestAnimationFrame(frame);

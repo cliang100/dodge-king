@@ -24,7 +24,7 @@ const buttons = IDS.map((id, i) => ({
 const visible = (screen: Screen) =>
 	buttons.filter(({ id }) => {
 		if (id === "pause") return screen === "playing" || screen === "paused";
-		if (id === "scores") return screen === "title" || screen === "over";
+		if (id === "scores") return screen === "menu" || screen === "over";
 		return true;
 	});
 

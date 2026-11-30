@@ -8,7 +8,7 @@ test.describe("phone", () => {
 		await page.goto("/");
 		await expect(page.locator("#joystick")).toBeHidden();
 		const canvasBox = await page.locator("#game").boundingBox();
-		await page.locator("#game").tap();
+		await page.getByRole("button", { name: "Survival" }).tap();
 		await expect(page.locator("#joystick")).toBeVisible();
 		await expect(page.locator("#dash")).toBeVisible();
 		expect(await page.locator("#game").boundingBox()).toEqual(canvasBox);
