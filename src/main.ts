@@ -10,8 +10,14 @@ import {
 } from "./audio/music";
 import { babble, playSound } from "./audio/sfx";
 import { BOSS_Y, BOSSES, type Boss } from "./game/boss";
-import { makeFloor } from "./game/dungeon";
-import { choosePerk, createGame, scoreOf, update } from "./game/game";
+import { FLOORS, makeFloor } from "./game/dungeon";
+import {
+	choosePerk,
+	createGame,
+	LEVEL_TIME,
+	scoreOf,
+	update,
+} from "./game/game";
 import type { PerkId } from "./game/perks";
 import { HEIGHT, type Rng, WIDTH } from "./game/world";
 import { bindInput, toWorld } from "./input/input";
@@ -762,7 +768,8 @@ function frame(now: number) {
 // Browsers only allow sound after a gesture, so the title music starts on the first one.
 function firstGesture() {
 	unlockAudio();
-	if (screen === "menu" || screen === "over") music(song, false);
+	if (screen === "menu" || screen === "over" || screen === "playing")
+		music(song, false);
 }
 window.addEventListener("pointerdown", firstGesture, { capture: true });
 window.addEventListener("keydown", firstGesture, { capture: true });
@@ -804,6 +811,62 @@ document.addEventListener("visibilitychange", () => {
 
 window.addEventListener("resize", resize);
 resize();
+/**
+ * Dev-only shortcuts to preview content without playing up to it (npm run dev):
+ * ?boss=golem or ?boss=bat (walk right for the intro), ?floor=1-6, ?level=N (survival), ?gold=N.
+ * Vite drops this from production builds.
+ */
+function startPreview(): boolean {
+	const q = new URLSearchParams(location.search);
+	const gold = Number(q.get("gold"));
+	if (gold > 0) {
+		profile.gold = gold;
+		saveProfile(profile);
+	}
+	const boss = q.get("boss");
+	const floor = Number(q.get("floor"));
+	const level = Number(q.get("level"));
+	if (boss === "golem" || boss === "bat") {
+		game = createGame({
+			upgrades: profile.upgrades,
+			floor: {
+				depth: boss === "golem" ? 3 : FLOORS,
+				rooms: [
+					{
+						gx: 0,
+						gy: 0,
+						kind: "start",
+						doors: ["e"],
+						goal: null,
+						cleared: true,
+						seen: true,
+					},
+					{
+						gx: 1,
+						gy: 0,
+						kind: "exit",
+						doors: ["w"],
+						goal: { kind: "boss", boss },
+						cleared: false,
+						seen: true,
+					},
+				],
+			},
+		});
+	} else if (floor >= 1 && floor <= FLOORS) {
+		game = createGame({
+			upgrades: profile.upgrades,
+			floor: makeFloor(floor, Math.random),
+		});
+	} else if (level > 1) {
+		startSurvival();
+		game.time = (level - 1) * LEVEL_TIME - 0.01;
+		return true;
+	} else return false;
+	begin();
+	return true;
+}
+
 readReferral();
-goMenu();
+if (!(import.meta.env.DEV && startPreview())) goMenu();
 requestAnimationFrame(frame);

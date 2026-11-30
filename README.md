@@ -75,6 +75,8 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
+In dev, URL shortcuts jump straight to content: `?boss=golem` or `?boss=bat` (walk right for the intro and boss music), `?floor=1` to `?floor=6`, `?level=9` (survival), `?gold=100000`. They aren't in production builds.
+
 | Script             | What it does                                           |
 | ------------------ | ------------------------------------------------------ |
 | `npm run build`    | Type-check and build to `dist/`                        |
