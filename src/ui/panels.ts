@@ -55,6 +55,65 @@ function itemLabel(item: MenuItem) {
 	);
 }
 
+const TYPE_MS = 28;
+
+/**
+ * Boss cutscene: a text box that types out each line with voice blips.
+ * The first press finishes the line; the next one moves on.
+ */
+export function introPanel(
+	name: string,
+	lines: string[],
+	onBlip: () => void,
+	onDone: () => void,
+) {
+	const text = h("p", { class: "intro-text", "aria-live": "polite" });
+	const next = button("Next", advance, { autofocus: true });
+	const skip = button("Skip", finish, { class: "small secondary" });
+	let line = -1;
+	let shown = 0;
+	let timer: ReturnType<typeof setInterval> | undefined;
+
+	function finish() {
+		clearInterval(timer);
+		onDone();
+	}
+
+	function advance() {
+		const current = lines[line] ?? "";
+		if (line >= 0 && shown < current.length) {
+			shown = current.length;
+			text.textContent = current;
+			return;
+		}
+		line++;
+		if (line >= lines.length) return finish();
+		next.textContent = line === lines.length - 1 ? "Fight!" : "Next";
+		shown = 0;
+		text.textContent = "";
+		clearInterval(timer);
+		timer = setInterval(() => {
+			const full = lines[line] ?? "";
+			if (shown >= full.length || !text.isConnected) {
+				clearInterval(timer);
+				return;
+			}
+			shown++;
+			text.textContent = full.slice(0, shown);
+			if (shown % 2 === 1 && full[shown - 1] !== " ") onBlip();
+		}, TYPE_MS);
+	}
+
+	advance();
+	return h(
+		"div",
+		{ class: "panel intro" },
+		h("h3", { class: "intro-name" }, name),
+		text,
+		h("div", { class: "row" }, skip, next),
+	);
+}
+
 export function pausePanel(onResume: () => void, onQuit: () => void) {
 	return h(
 		"div",

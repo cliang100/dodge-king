@@ -361,6 +361,34 @@ kbd {
 	}
 }
 
+/* Boss cutscene: a dialog box along the bottom so the boss stays visible above it. */
+.panel.intro {
+	align-self: end;
+	width: min(70cqw, 100%);
+	max-width: none;
+	text-align: left;
+}
+
+.intro-name {
+	margin: 0;
+	color: #e0405a;
+}
+
+.panel .intro-text {
+	min-height: 2.6em;
+	margin: 0;
+	font-size: 1.15em;
+}
+
+.panel.intro .row {
+	justify-content: flex-end;
+}
+
+.panel.intro .row > button {
+	flex: none;
+	min-width: 7em;
+}
+
 .icon {
 	width: 1.4em;
 	flex: none;

@@ -14,6 +14,7 @@ export type Screen =
 	| "lobby"
 	| "playing"
 	| "paused"
+	| "intro"
 	| "dying"
 	| "spectate"
 	| "over";
@@ -377,7 +378,7 @@ function drawOverlay(ctx: CanvasRenderingContext2D) {
 
 export function draw(ctx: CanvasRenderingContext2D, v: View) {
 	const { game } = v;
-	const alive = v.screen === "playing" || v.screen === "paused";
+	const alive = ["playing", "paused", "intro"].includes(v.screen);
 	const shake = v.fx.shake;
 	ctx.imageSmoothingEnabled = false;
 	ctx.save();

@@ -26,6 +26,9 @@ interface BossStats {
 	/** Seconds between attacks at full health; a third faster below half. */
 	every: number;
 	pattern: Attack[];
+	/** Lines for the intro cutscene, and the pitch of the boss's voice blips. */
+	intro: string[];
+	voice: number;
 }
 
 type Attack = "ring" | "aimed" | "cross" | "summon" | "spiral";
@@ -38,6 +41,12 @@ export const BOSSES: Record<BossId, BossStats> = {
 		speed: 45,
 		every: 2.2,
 		pattern: ["ring", "aimed", "ring", "cross"],
+		intro: [
+			"WHO... DISTURBS... MY NAP?",
+			"A tiny king. I will flatten you like a pancake.",
+			"Grab my crystals if you dare. You won't.",
+		],
+		voice: 90,
 	},
 	bat: {
 		name: "Bat Queen",
@@ -46,21 +55,30 @@ export const BOSSES: Record<BossId, BossStats> = {
 		speed: 95,
 		every: 1.8,
 		pattern: ["summon", "spiral", "cross", "aimed", "spiral"],
+		intro: [
+			"Ooh, a snack with a crown!",
+			"My children told me all about your little dodging.",
+			"Let's see you dodge ALL of us.",
+		],
+		voice: 620,
 	},
 };
+
+/** Where a boss starts the fight; the intro drops it in from above to here. */
+export const BOSS_Y = 140;
 
 export function createBoss(id: BossId): Boss {
 	const { hp, r } = BOSSES[id];
 	return {
 		id,
 		x: WIDTH / 2,
-		y: 140,
+		y: BOSS_Y,
 		r,
 		hp,
 		maxHp: hp,
 		cooldown: 2,
 		attacks: 0,
-		target: { x: WIDTH / 2, y: 140 },
+		target: { x: WIDTH / 2, y: BOSS_Y },
 		hurt: 0,
 	};
 }

@@ -84,3 +84,7 @@ const sounds: Record<SoundName, (combo: number) => void> = {
 };
 
 export const playSound = (name: SoundName, combo = 1) => sounds[name](combo);
+
+/** One "talking" blip for cutscene text, around `pitch` Hz. */
+export const babble = (pitch: number) =>
+	tone(pitch * (0.85 + Math.random() * 0.3), 0.05, "square");

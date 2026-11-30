@@ -8,7 +8,8 @@ import {
 	stopMusic,
 	toggleMusic,
 } from "./audio/music";
-import { playSound } from "./audio/sfx";
+import { babble, playSound } from "./audio/sfx";
+import { BOSS_Y, BOSSES } from "./game/boss";
 import {
 	CHESTS,
 	isUnlocked,
@@ -49,6 +50,7 @@ import { load, save } from "./storage";
 import { loginPanel, questsPanel, skinsPanel, upgradesPanel } from "./ui/meta";
 import {
 	choicePanel,
+	introPanel,
 	menuPanel,
 	pausePanel,
 	resultsPanel,
@@ -106,6 +108,8 @@ let syncing = false;
 let watching = 0;
 let lobbyShown = "";
 let last = performance.now();
+const seenIntros = new Set<string>();
+const BOSS_DROP_SPEED = 320;
 
 function resize() {
 	const scale = (canvas.clientWidth / WIDTH) * devicePixelRatio;
@@ -622,11 +626,31 @@ function begin() {
 	readInput();
 	hide();
 	clearPendingScore();
-	screen = "playing";
-	playSound("start");
 	setTempo(1);
 	stopMusic();
-	music("game");
+	const boss = game.boss;
+	// Retries skip the cutscene; once per boss per visit is enough.
+	if (boss && !seenIntros.has(boss.id)) {
+		seenIntros.add(boss.id);
+		const stats = BOSSES[boss.id];
+		screen = "intro";
+		boss.y = -boss.r * 2;
+		show(
+			introPanel(stats.name, stats.intro, () => babble(stats.voice), fight),
+			fight,
+		);
+		return;
+	}
+	fight();
+}
+
+function fight() {
+	hide();
+	readInput();
+	if (game.boss) game.boss.y = BOSS_Y;
+	screen = "playing";
+	playSound("start");
+	music(game.boss?.id ?? "game");
 }
 
 function pause() {
@@ -642,7 +666,7 @@ function resume() {
 	hide();
 	readInput();
 	screen = "playing";
-	music("game", false);
+	music(game.boss?.id ?? "game", false);
 }
 
 function pick(perk: PerkId) {
@@ -748,6 +772,8 @@ function frame(now: number) {
 			if (deathTimer <= 0) finishRun();
 		}
 	}
+	if (screen === "intro" && game.boss)
+		game.boss.y = Math.min(BOSS_Y, game.boss.y + BOSS_DROP_SPEED * dt);
 	if (screen === "playing" && match) tickVersus(dt);
 	if (screen === "lobby") tickLobby(dt);
 	if (screen === "spectate") tickSpectate(dt);
