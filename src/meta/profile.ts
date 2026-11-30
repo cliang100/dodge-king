@@ -1,4 +1,4 @@
-import { type Chest, STAGES } from "../game/campaign";
+import type { BossId } from "../game/boss";
 import { load, save } from "../storage";
 import {
 	addRunToQuests,
@@ -32,9 +32,8 @@ export interface Profile {
 	milestones: number[];
 	login: { day: string; streak: number };
 	quests: { day: string; progress: Record<string, number>; claimed: string[] };
-	/** Campaign stages cleared, in order. */
-	campaign: number;
-	chests: string[];
+	/** Deepest dungeon floor reached. */
+	deepest: number;
 	referral: { by: string; reported: boolean; claimed: number };
 	feedback: boolean;
 }
@@ -58,8 +57,7 @@ export function createProfile(id: string): Profile {
 		milestones: [],
 		login: { day: "", streak: 0 },
 		quests: { day: "", progress: {}, claimed: [] },
-		campaign: 0,
-		chests: [],
+		deepest: 0,
 		referral: { by: "", reported: false, claimed: 0 },
 		feedback: false,
 	};
@@ -141,23 +139,11 @@ export function claimQuest(p: Profile, day: string, id: string): number {
 	return quest.gold;
 }
 
-/** Records a campaign win; the first clear of a stage pays its reward. */
-export function clearStage(p: Profile, index: number): number {
-	const stage = STAGES[index];
-	if (!stage) return 0;
-	if (stage.goal.kind === "boss" && !p.stats.bosses.includes(stage.goal.boss))
-		p.stats.bosses.push(stage.goal.boss);
-	if (index !== p.campaign) return 0;
-	p.campaign++;
-	p.gold += stage.gold;
-	return stage.gold;
-}
-
-export function openChest(p: Profile, chest: Chest): boolean {
-	if (p.chests.includes(chest.id) || p.campaign < chest.after) return false;
-	p.chests.push(chest.id);
-	p.gold += chest.gold;
-	return true;
+/** Keeps the deepest floor and the bosses beaten (they unlock skins). */
+export function recordDungeon(p: Profile, depth: number, bosses: BossId[]) {
+	p.deepest = Math.max(p.deepest, depth);
+	for (const b of bosses)
+		if (!p.stats.bosses.includes(b)) p.stats.bosses.push(b);
 }
 
 /** Pays for friends who joined since the last claim, up to the cap. */

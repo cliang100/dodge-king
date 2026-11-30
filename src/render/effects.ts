@@ -26,6 +26,8 @@ export interface Effects {
 	shake: number;
 	banner: number;
 	flash: number;
+	/** Dark fade while walking between dungeon rooms. */
+	fade: number;
 	reduceMotion: boolean;
 }
 
@@ -105,12 +107,29 @@ const BURSTS: Record<GameEvent["type"], Burst> = {
 		shake: 6,
 		text: "CLEAR!",
 	},
+	door: { count: 0, speed: 0, colors: [], shake: 0 },
+	boss: { count: 0, speed: 0, colors: [], shake: 12 },
+	clear: {
+		count: 40,
+		speed: 260,
+		colors: ["#ffd23f", "#ffffff", "#4cc9f0"],
+		shake: 4,
+		text: "ROOM CLEAR",
+	},
+	floor: { count: 0, speed: 0, colors: [], shake: 0 },
+	chest: {
+		count: 30,
+		speed: 220,
+		colors: ["#ffd23f", "#fff3b0", "#ff7b25"],
+		shake: 3,
+	},
 };
 
 const GRAVITY = 300;
 const SHAKE_DECAY = 30;
 export const BANNER_TIME = 1.6;
 export const FLASH_TIME = 0.25;
+export const FADE_TIME = 0.3;
 
 export const createEffects = (reduceMotion: boolean): Effects => ({
 	particles: [],
@@ -118,6 +137,7 @@ export const createEffects = (reduceMotion: boolean): Effects => ({
 	shake: 0,
 	banner: 0,
 	flash: 0,
+	fade: 0,
 	reduceMotion,
 });
 
@@ -142,7 +162,11 @@ export function emit(fx: Effects, event: GameEvent, rng: Rng = Math.random) {
 	const text =
 		event.type === "coin"
 			? `+${event.points ?? 0}${combo > 1 ? ` x${combo}` : ""}`
-			: burst.text;
+			: event.type === "chest"
+				? `+${event.points ?? 0} gold`
+				: event.type === "clear"
+					? `${burst.text} +${event.points ?? 0} gold`
+					: burst.text;
 	if (text) {
 		fx.texts.push({
 			x: event.x,
@@ -152,7 +176,8 @@ export function emit(fx: Effects, event: GameEvent, rng: Rng = Math.random) {
 			color: burst.colors[0] ?? "#fff",
 		});
 	}
-	if (event.type === "level") fx.banner = BANNER_TIME;
+	if (event.type === "level" || event.type === "floor") fx.banner = BANNER_TIME;
+	if (event.type === "door" || event.type === "floor") fx.fade = FADE_TIME;
 	if (fx.reduceMotion) return;
 	if (event.type === "bomb") fx.flash = FLASH_TIME;
 	fx.shake = Math.max(fx.shake, burst.shake);
@@ -174,4 +199,5 @@ export function stepEffects(fx: Effects, dt: number) {
 	fx.shake = Math.max(0, fx.shake - SHAKE_DECAY * dt);
 	fx.banner = Math.max(0, fx.banner - dt);
 	fx.flash = Math.max(0, fx.flash - dt);
+	fx.fade = Math.max(0, fx.fade - dt);
 }

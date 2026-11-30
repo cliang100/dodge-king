@@ -215,6 +215,17 @@ export const hourglass = build([
 	"nnnnnnnnnn",
 ]);
 
+export const chest = build([
+	"..nnnnnnnn..",
+	".nbbbbbbbbn.",
+	"nbbbbbbbbbbn",
+	"nnnnnyynnnnn",
+	"nbbbbyybbbbn",
+	"nbbbbbbbbbbn",
+	"nbbbbbbbbbbn",
+	"nnnnnnnnnnnn",
+]);
+
 export const bomb = build([
 	"......yf..",
 	".....n....",

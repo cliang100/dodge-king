@@ -1,6 +1,20 @@
 import { dashCooldown, MAX_UPGRADE, type UpgradeId } from "../meta/economy";
-import { type Boss, createBoss, hurtBoss, stepBoss } from "./boss";
-import type { Stage } from "./campaign";
+import { type Boss, type BossId, createBoss, hurtBoss, stepBoss } from "./boss";
+import {
+	doorAt,
+	entryPoint,
+	FLOORS,
+	type Floor,
+	floorLevel,
+	isLocked,
+	makeFloor,
+	neighbor,
+	type Room,
+	reveal,
+	roomLevel,
+	roomReward,
+	STAIRS,
+} from "./dungeon";
 import {
 	type Hazard,
 	hazardInterval,
@@ -34,6 +48,8 @@ const SLOW_FACTOR = 0.5;
 const SUPER_SLOW_FACTOR = 0.3;
 const BOMB_SAFE_TIME = 1.5;
 export const WARNING_TIME = 0.7;
+/** Stairs wait a moment after the exit room clears, so nobody falls down them by accident. */
+const STAIRS_DELAY = 1;
 
 export interface Player extends Circle {
 	/** Hits the shield can still block: 1, or 2 with a maxed shield upgrade. */
@@ -48,7 +64,7 @@ export interface Player extends Circle {
 export type PowerUp = "shield" | "magnet" | "slow" | "bomb";
 
 export interface Pickup extends Circle {
-	kind: "coin" | "orb" | PowerUp;
+	kind: "coin" | "orb" | "chest" | PowerUp;
 	ttl: number;
 }
 
@@ -74,7 +90,11 @@ export interface GameEvent {
 		| "close"
 		| "choice"
 		| "bossHit"
-		| "win";
+		| "win"
+		| "door"
+		| "boss"
+		| "clear"
+		| "floor";
 	x: number;
 	y: number;
 	combo?: number;
@@ -87,7 +107,8 @@ export interface GameOptions {
 	upgrades?: Upgrades;
 	/** Offer perk cards every few levels (survival only). */
 	perks?: boolean;
-	stage?: Stage;
+	/** Start a dungeon run (campaign) on this floor. */
+	floor?: Floor;
 }
 
 /** Counted for daily quests and rewards. */
@@ -96,6 +117,18 @@ export interface RunCounters {
 	closeCalls: number;
 	powerUps: number;
 	dashes: number;
+}
+
+export interface DungeonRun {
+	floor: Floor;
+	room: Room;
+	/** Seconds since entering the room, or since clearing it. */
+	roomTime: number;
+	roomCoins: number;
+	/** Gold from cleared rooms and chests, paid at the end of the run. */
+	found: number;
+	floorsCleared: number;
+	bosses: BossId[];
 }
 
 export interface GameState {
@@ -118,7 +151,7 @@ export interface GameState {
 	/** Perk cards on screen; the game waits until one is picked. */
 	choice: PerkId[] | null;
 	counters: RunCounters;
-	stage: Stage | null;
+	dungeon: DungeonRun | null;
 	boss: Boss | null;
 	orbTimer: number;
 	won: boolean;
@@ -135,10 +168,11 @@ const NO_UPGRADES: Upgrades = {
 const ORB_INTERVAL = 4;
 
 export function createGame(options: GameOptions = {}): GameState {
-	const stage = options.stage ?? null;
+	const floor = options.floor;
+	const start = floor?.rooms[0];
 	return {
 		time: 0,
-		level: stage?.level ?? 1,
+		level: floor ? floorLevel(floor.depth) : 1,
 		bonus: 0,
 		combo: 0,
 		comboTimer: 0,
@@ -165,22 +199,34 @@ export function createGame(options: GameOptions = {}): GameState {
 		offerPerks: options.perks ?? false,
 		choice: null,
 		counters: { coins: 0, closeCalls: 0, powerUps: 0, dashes: 0 },
-		stage,
-		boss: stage?.goal.kind === "boss" ? createBoss(stage.goal.boss) : null,
+		dungeon:
+			floor && start
+				? {
+						floor,
+						room: start,
+						roomTime: 0,
+						roomCoins: 0,
+						found: 0,
+						floorsCleared: 0,
+						bosses: [],
+					}
+				: null,
+		boss: null,
 		orbTimer: 2,
 		won: false,
 	};
 }
 
-/** How far along the stage goal is, from 0 to 1. */
+/** How far along the current room's goal is, from 0 to 1. */
 export function goalProgress(s: GameState): number {
-	const goal = s.stage?.goal;
-	if (!goal) return 0;
+	const d = s.dungeon;
+	const goal = d?.room.goal;
+	if (!d || !goal) return 0;
 	switch (goal.kind) {
 		case "survive":
-			return Math.min(1, s.time / goal.seconds);
+			return Math.min(1, d.roomTime / goal.seconds);
 		case "coins":
-			return Math.min(1, s.counters.coins / goal.count);
+			return Math.min(1, d.roomCoins / goal.count);
 		case "boss":
 			return s.boss ? 1 - s.boss.hp / s.boss.maxHp : 1;
 	}
@@ -191,6 +237,69 @@ function win(s: GameState, events: GameEvent[]) {
 	s.hazards = [];
 	s.warnings = [];
 	events.push({ type: "win", x: s.player.x, y: s.player.y });
+}
+
+function enterRoom(
+	s: GameState,
+	d: DungeonRun,
+	room: Room,
+	events: GameEvent[],
+) {
+	d.room = room;
+	d.roomTime = 0;
+	d.roomCoins = 0;
+	s.hazards = [];
+	s.warnings = [];
+	s.pickups = [];
+	s.boss = null;
+	s.hazardTimer = 1;
+	s.pickupTimer = PICKUP_INTERVAL;
+	s.level = roomLevel(d.floor, room);
+	reveal(d.floor, room);
+	if (room.kind === "loot" && !room.cleared)
+		s.pickups.push({
+			kind: "chest",
+			x: STAIRS.x,
+			y: STAIRS.y,
+			r: 16,
+			ttl: Number.POSITIVE_INFINITY,
+		});
+	if (room.goal?.kind === "boss" && !room.cleared) {
+		s.boss = createBoss(room.goal.boss);
+		s.orbTimer = 2;
+		events.push({ type: "boss", x: s.boss.x, y: s.boss.y });
+	}
+}
+
+function clearRoom(s: GameState, d: DungeonRun, events: GameEvent[]) {
+	const reward = roomReward(d.floor.depth, d.room.kind);
+	d.room.cleared = true;
+	d.roomTime = 0;
+	d.found += reward;
+	s.hazards = [];
+	s.warnings = [];
+	if (s.boss) {
+		d.bosses.push(s.boss.id);
+		s.boss = null;
+	}
+	events.push({ type: "clear", x: s.player.x, y: s.player.y, points: reward });
+}
+
+/** Down the stairs: a new floor and a power pick, or the end of the dungeon. */
+function descend(s: GameState, d: DungeonRun, events: GameEvent[], rng: Rng) {
+	d.floorsCleared++;
+	if (d.floor.depth >= FLOORS) {
+		win(s, events);
+		return;
+	}
+	d.floor = makeFloor(d.floor.depth + 1, rng);
+	const start = d.floor.rooms[0];
+	if (start) enterRoom(s, d, start, events);
+	s.player.x = STAIRS.x;
+	s.player.y = STAIRS.y;
+	events.push({ type: "floor", x: s.player.x, y: s.player.y });
+	s.choice = rollPerks(rng);
+	events.push({ type: "choice", x: s.player.x, y: s.player.y });
 }
 
 const stacks = (s: GameState, perk: PerkId) =>
@@ -300,7 +409,9 @@ function pullPickups(s: GameState, dt: number) {
 		const dx = to.x - p.x;
 		const dy = to.y - p.y;
 		const dist = Math.hypot(dx, dy);
-		const pulled = p.kind === "coin" || (pullsPowerUps && p.kind !== "orb");
+		const pulled =
+			p.kind === "coin" ||
+			(pullsPowerUps && p.kind !== "orb" && p.kind !== "chest");
 		if (!pulled || dist > range || dist === 0) continue;
 		const step = Math.min(dist, MAGNET_PULL * dt);
 		p.x += (dx / dist) * step;
@@ -311,10 +422,20 @@ function pullPickups(s: GameState, dt: number) {
 function collect(s: GameState, p: Pickup): GameEvent {
 	const event: GameEvent = { type: p.kind, x: p.x, y: p.y };
 	if (p.kind === "coin") s.counters.coins++;
-	else if (p.kind !== "orb") s.counters.powerUps++;
+	else if (p.kind !== "orb" && p.kind !== "chest") s.counters.powerUps++;
+	if (p.kind === "coin" && s.dungeon) s.dungeon.roomCoins++;
 	switch (p.kind) {
 		case "orb":
 			break;
+		case "chest": {
+			const d = s.dungeon;
+			if (!d) break;
+			const reward = roomReward(d.floor.depth, "loot");
+			d.found += reward;
+			d.room.cleared = true;
+			event.points = reward;
+			break;
+		}
 		case "coin": {
 			s.combo = s.comboTimer > 0 ? Math.min(MAX_COMBO, s.combo + 1) : 1;
 			s.comboTimer = COMBO_WINDOW;
@@ -355,7 +476,9 @@ export function update(
 	if (s.choice || s.won) return events;
 
 	s.time += dt;
-	const level = levelAt(s.time) + (s.stage ? s.stage.level - 1 : 0);
+	const d = s.dungeon;
+	// Survival levels up over time; dungeon floors set their own level.
+	const level = d ? s.level : levelAt(s.time);
 	if (level > s.level) {
 		s.level = level;
 		events.push({ type: "level", x: player.x, y: player.y });
@@ -369,6 +492,26 @@ export function update(
 		s.counters.dashes++;
 		events.push({ type: "dash", x: player.x, y: player.y });
 	}
+
+	if (d) {
+		d.roomTime += dt;
+		const dir = doorAt(d.room, player, input.dx, input.dy);
+		const next = dir && neighbor(d.floor, d.room, dir);
+		if (dir && next) {
+			enterRoom(s, d, next, events);
+			Object.assign(player, entryPoint(dir, player.r));
+			events.push({ type: "door", x: player.x, y: player.y });
+			return events;
+		}
+		const stairsOpen =
+			d.room.kind === "exit" && d.room.cleared && d.roomTime > STAIRS_DELAY;
+		if (stairsOpen && overlaps(player, STAIRS)) {
+			descend(s, d, events, rng);
+			return events;
+		}
+	}
+	// Outside a locked dungeon room nothing attacks.
+	const active = !d || isLocked(d.room);
 
 	// Slow-time affects everything except the player.
 	const worldDt = s.slow > 0 ? dt * slowFactor(s) : dt;
@@ -388,16 +531,16 @@ export function update(
 			s.pickups.push(spawnOrb(rng));
 			s.orbTimer = ORB_INTERVAL;
 		}
-	} else {
+	} else if (active) {
 		s.hazardTimer -= worldDt;
 		if (s.hazardTimer <= 0) {
-			const hazard = spawnHazard(s.level, player, rng, s.stage?.kinds);
+			const hazard = spawnHazard(s.level, player, rng);
 			s.warnings.push({ hazard, delay: WARNING_TIME });
 			s.hazardTimer += hazardInterval(s.level);
 		}
 	}
 
-	s.pickupTimer -= dt;
+	if (active) s.pickupTimer -= dt;
 	if (s.pickupTimer <= 0) {
 		const pickup = spawnPickup(s, rng);
 		if (pickup) s.pickups.push(pickup);
@@ -420,14 +563,12 @@ export function update(
 		events.push(collect(s, p));
 		if (p.kind === "orb" && s.boss) {
 			events.push({ type: "bossHit", x: s.boss.x, y: s.boss.y });
-			if (hurtBoss(s.boss)) win(s, events);
+			hurtBoss(s.boss);
 		}
 		return false;
 	});
-	if (s.won) return events;
-	const goal = s.stage?.goal;
-	if (goal && goal.kind !== "boss" && goalProgress(s) >= 1) {
-		win(s, events);
+	if (d && isLocked(d.room) && goalProgress(s) >= 1) {
+		clearRoom(s, d, events);
 		return events;
 	}
 

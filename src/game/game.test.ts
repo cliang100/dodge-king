@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { STAGES } from "./campaign";
+import {
+	type Dir,
+	type Goal,
+	type Room,
+	type RoomKind,
+	STAIRS,
+} from "./dungeon";
 import {
 	choosePerk,
 	createGame,
@@ -23,11 +29,41 @@ import {
 import { perkSummary } from "./perks";
 import { HEIGHT, overlaps, WIDTH } from "./world";
 
-const stage = (id: string) => {
-	const found = STAGES.find((s) => s.id === id);
-	if (!found) throw new Error(`no stage ${id}`);
-	return found;
-};
+const room = (
+	gx: number,
+	kind: RoomKind,
+	goal: Goal | null,
+	doors: Dir[],
+): Room => ({
+	gx,
+	gy: 0,
+	kind,
+	doors,
+	goal,
+	cleared: goal === null,
+	seen: true,
+});
+
+/** A dungeon run in a start room with one door east into `next`. */
+function besideRoom(next: Omit<Room, "gx" | "doors">, depth = 1) {
+	const s = createGame({
+		floor: {
+			depth,
+			rooms: [
+				room(0, "start", null, ["e"]),
+				{ ...next, gx: 1, gy: 0, doors: ["w"] },
+			],
+		},
+	});
+	return s;
+}
+
+/** Walks through the east door; returns that step's events. */
+function walkEast(s: ReturnType<typeof createGame>) {
+	s.player.x = WIDTH - s.player.r;
+	s.player.y = HEIGHT / 2;
+	return types(update(s, { dx: 1, dy: 0, dash: false }, 0.01, rng));
+}
 
 const idle: Input = { dx: 0, dy: 0, dash: false };
 const rng = () => 0.5;
@@ -345,19 +381,28 @@ describe("game", () => {
 		expect(types(update(s, idle, 0.01, rng))).toContain("hit");
 	});
 
-	it("wins a survive stage when the timer runs out", () => {
-		const s = createGame({ stage: stage("gate") });
-		s.time = 29.99;
-		expect(types(update(s, idle, 0.02, rng))).toContain("win");
-		expect(s.won).toBe(true);
-		const time = s.time;
-		update(s, idle, 1, rng);
-		expect(s.time).toBe(time);
+	it("locks a fight room until its goal is met, then pays gold", () => {
+		const s = besideRoom(room(1, "fight", { kind: "survive", seconds: 6 }, []));
+		expect(walkEast(s)).toContain("door");
+		const d = s.dungeon;
+		if (!d) throw new Error("no dungeon");
+		expect(d.room.kind).toBe("fight");
+		// Locked: pushing back out the west door does nothing.
+		s.player.x = s.player.r;
+		update(s, { dx: -1, dy: 0, dash: false }, 0.01, rng);
+		expect(d.room.kind).toBe("fight");
+		d.roomTime = 5.99;
+		expect(types(update(s, idle, 0.02, rng))).toContain("clear");
+		expect(d.found).toBeGreaterThan(0);
+		expect(s.hazards).toHaveLength(0);
+		s.player.x = s.player.r;
+		update(s, { dx: -1, dy: 0, dash: false }, 0.01, rng);
+		expect(d.room.kind).toBe("start");
 	});
 
-	it("wins a coin stage on the last coin", () => {
-		const s = createGame({ stage: stage("yard") });
-		s.counters.coins = 11;
+	it("clears a coin room on its last coin", () => {
+		const s = besideRoom(room(1, "fight", { kind: "coins", count: 1 }, []));
+		walkEast(s);
 		s.pickups.push({
 			kind: "coin",
 			x: s.player.x,
@@ -365,11 +410,28 @@ describe("game", () => {
 			r: 10,
 			ttl: 5,
 		});
-		expect(types(update(s, idle, 0.01, rng))).toContain("win");
+		expect(types(update(s, idle, 0.01, rng))).toContain("clear");
 	});
 
-	it("hurts the boss with crystals and wins when its health runs out", () => {
-		const s = createGame({ stage: stage("golem") });
+	it("opens the chest in a loot room once", () => {
+		// Loot rooms count as cleared once the chest is open.
+		const s = besideRoom({ ...room(1, "loot", null, []), cleared: false });
+		walkEast(s);
+		const chest = s.pickups.find((p) => p.kind === "chest");
+		if (!chest) throw new Error("no chest");
+		s.player.x = chest.x;
+		s.player.y = chest.y;
+		expect(types(update(s, idle, 0.01, rng))).toContain("chest");
+		expect(s.dungeon?.found).toBeGreaterThan(0);
+		expect(s.dungeon?.room.cleared).toBe(true);
+	});
+
+	it("hurts a boss with crystals, then the stairs lead to the next floor", () => {
+		const s = besideRoom(
+			room(1, "exit", { kind: "boss", boss: "golem" }, []),
+			3,
+		);
+		expect(walkEast(s)).toContain("boss");
 		const boss = s.boss;
 		if (!boss) throw new Error("no boss");
 		boss.x = 100;
@@ -388,11 +450,40 @@ describe("game", () => {
 		expect(boss.hp).toBe(boss.maxHp - 1);
 		boss.hp = 1;
 		orb();
+		expect(types(update(s, idle, 0.01, rng))).toContain("clear");
+		expect(s.dungeon?.bosses).toEqual(["golem"]);
+		s.player.x = STAIRS.x;
+		s.player.y = STAIRS.y;
+		// The stairs wait a moment after the room clears.
+		expect(types(update(s, idle, 0.5, rng))).not.toContain("floor");
+		const events = types(update(s, idle, 0.6, rng));
+		expect(events).toContain("floor");
+		expect(events).toContain("choice");
+		expect(s.dungeon?.floor.depth).toBe(4);
+	});
+
+	it("finishing the last floor wins the run", () => {
+		const s = besideRoom(
+			room(1, "exit", { kind: "survive", seconds: 1 }, []),
+			6,
+		);
+		walkEast(s);
+		const d = s.dungeon;
+		if (!d) throw new Error("no dungeon");
+		d.room.cleared = true;
+		d.roomTime = 5;
+		s.player.x = STAIRS.x;
+		s.player.y = STAIRS.y;
 		expect(types(update(s, idle, 0.01, rng))).toContain("win");
+		expect(s.won).toBe(true);
 	});
 
 	it("touching the boss ends the run", () => {
-		const s = createGame({ stage: stage("golem") });
+		const s = besideRoom(
+			room(1, "exit", { kind: "boss", boss: "golem" }, []),
+			3,
+		);
+		walkEast(s);
 		if (!s.boss) throw new Error("no boss");
 		s.boss.x = s.player.x;
 		s.boss.y = s.player.y;

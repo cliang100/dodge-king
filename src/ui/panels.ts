@@ -1,4 +1,3 @@
-import { goalText, type Stage } from "../game/campaign";
 import { PERKS, type PerkId, perkSummary } from "../game/perks";
 import type { RunResult } from "../meta/profile";
 import { iconUrl } from "../render/icons";
@@ -159,34 +158,6 @@ export function resultsPanel(v: ResultsView) {
 			{ class: "row" },
 			button(v.again, v.onAgain),
 			button(v.menu ?? "Menu", v.onMenu, { class: "secondary" }),
-		),
-	);
-}
-
-export function stagePanel(
-	stage: Stage,
-	firstClear: boolean,
-	onPlay: () => void,
-	onBack: () => void,
-) {
-	return h(
-		"div",
-		{ class: "panel" },
-		h("h2", {}, stage.name),
-		h("p", {}, stage.text),
-		h("p", { class: "highlight" }, goalText(stage.goal)),
-		h(
-			"p",
-			{},
-			firstClear ? "First clear: " : "Replay: ",
-			gold(firstClear ? stage.gold : 0),
-			firstClear ? "" : " bonus (run gold still counts)",
-		),
-		h(
-			"div",
-			{ class: "row" },
-			button("Play", onPlay),
-			button("Back", onBack, { class: "secondary" }),
 		),
 	);
 }

@@ -1,4 +1,12 @@
 import type { Boss } from "../game/boss";
+import {
+	type Dir,
+	DOOR_HALF,
+	goalText,
+	isLocked,
+	STAIRS,
+	WALL,
+} from "../game/dungeon";
 import type { GameState, Pickup, PowerUp, Warning } from "../game/game";
 import {
 	dashMax,
@@ -11,13 +19,12 @@ import { type Hazard, WALL_GAP } from "../game/hazards";
 import { perkSummary } from "../game/perks";
 import { type Circle, HEIGHT, WIDTH } from "../game/world";
 import { drawButtons } from "./buttons";
-import { BANNER_TIME, type Effects, FLASH_TIME } from "./effects";
+import { BANNER_TIME, type Effects, FADE_TIME, FLASH_TIME } from "./effects";
 import * as sprites from "./sprites";
 import { drawSprite } from "./sprites";
 
 export type Screen =
 	| "menu"
-	| "map"
 	| "lobby"
 	| "playing"
 	| "paused"
@@ -52,6 +59,10 @@ const COLORS = {
 	slowTint: "rgba(76, 201, 240, 0.12)",
 	laser: "rgba(255, 77, 109, 0.55)",
 	meteor: "#ff7b25",
+	wall: "#6b6385",
+	wallEdge: "#9a93b5",
+	doorway: "#0d0a16",
+	riskTint: "rgba(255, 77, 109, 0.1)",
 	outline: "rgba(10, 9, 18, 0.75)",
 };
 
@@ -295,7 +306,9 @@ function drawPickup(ctx: CanvasRenderingContext2D, p: Pickup, time: number) {
 			? frame(sprites.coin, p.ttl * 8)
 			: p.kind === "orb"
 				? sprites.orb
-				: POWER_UP_SPRITES[p.kind];
+				: p.kind === "chest"
+					? sprites.chest
+					: POWER_UP_SPRITES[p.kind];
 	drawSprite(ctx, sprite, p.x, p.y + bob, 2.5);
 }
 
@@ -331,20 +344,13 @@ export function text(
 	ctx.fillText(value, x, y);
 }
 
-function drawBanner(ctx: CanvasRenderingContext2D, level: number, t: number) {
+function drawBanner(ctx: CanvasRenderingContext2D, label: string, t: number) {
 	const elapsed = BANNER_TIME - t;
 	const pop = Math.min(1, elapsed * 6);
 	ctx.globalAlpha = Math.min(1, t * 2);
 	ctx.textAlign = "center";
 	ctx.textBaseline = "middle";
-	text(
-		ctx,
-		`LEVEL ${level}`,
-		WIDTH / 2,
-		HEIGHT / 3,
-		40 + 24 * pop,
-		COLORS.crown,
-	);
+	text(ctx, label, WIDTH / 2, HEIGHT / 3, 40 + 24 * pop, COLORS.crown);
 	ctx.globalAlpha = 1;
 }
 
@@ -353,11 +359,20 @@ function drawHud(ctx: CanvasRenderingContext2D, v: View) {
 	ctx.textAlign = "left";
 	text(ctx, `Score ${scoreOf(v.game)}`, 16, 14, 20);
 	ctx.textAlign = "center";
-	const stage = v.game.stage;
-	text(ctx, stage ? stage.name : `Level ${v.game.level}`, WIDTH / 2, 14, 20);
+	const d = v.game.dungeon;
+	text(
+		ctx,
+		d ? `Floor ${d.floor.depth}` : `Level ${v.game.level}`,
+		WIDTH / 2,
+		14,
+		20,
+	);
 	ctx.textAlign = "right";
-	if (stage) drawGoal(ctx, v.game);
-	else text(ctx, `Best ${v.best}`, WIDTH - 16, 14, 20);
+	if (d) {
+		if (isLocked(d.room)) drawGoal(ctx, v.game);
+		else text(ctx, `${d.found} gold found`, WIDTH - 16, 14, 18, COLORS.coin);
+		drawMinimap(ctx, v.game);
+	} else text(ctx, `Best ${v.best}`, WIDTH - 16, 14, 20);
 
 	const timers: [string, number, string][] = [
 		["MAGNET", v.game.magnet, COLORS.magnet],
@@ -396,8 +411,9 @@ function bar(
 }
 
 function drawGoal(ctx: CanvasRenderingContext2D, s: GameState) {
-	const goal = s.stage?.goal;
-	if (!goal) return;
+	const d = s.dungeon;
+	const goal = d?.room.goal;
+	if (!d || !goal) return;
 	if (goal.kind === "boss") {
 		if (!s.boss) return;
 		const w = 360;
@@ -415,10 +431,94 @@ function drawGoal(ctx: CanvasRenderingContext2D, s: GameState) {
 	}
 	const label =
 		goal.kind === "survive"
-			? `${Math.min(goal.seconds, Math.floor(s.time))} / ${goal.seconds} s`
-			: `${s.counters.coins} / ${goal.count} coins`;
+			? `${Math.min(goal.seconds, Math.floor(d.roomTime))} / ${goal.seconds} s`
+			: `${d.roomCoins} / ${goal.count} coins`;
 	text(ctx, label, WIDTH - 16, 14, 20, COLORS.coin);
 	bar(ctx, WIDTH - 176, 42, 160, 6, goalProgress(s), COLORS.coin);
+	if (d.roomTime < 2) {
+		ctx.textAlign = "center";
+		text(ctx, goalText(goal), WIDTH / 2, 42, 18, COLORS.coin);
+	}
+}
+
+const MAP_CELL = { w: 16, h: 11, gap: 3 };
+
+/** Rooms seen so far, top right: current room bright, exit and loot marked. */
+function drawMinimap(ctx: CanvasRenderingContext2D, s: GameState) {
+	const d = s.dungeon;
+	if (!d) return;
+	const seen = d.floor.rooms.filter((r) => r.seen);
+	const minX = Math.min(...seen.map((r) => r.gx));
+	const maxX = Math.max(...seen.map((r) => r.gx));
+	const minY = Math.min(...seen.map((r) => r.gy));
+	const { w, h, gap } = MAP_CELL;
+	const left = WIDTH - 16 - (maxX - minX + 1) * (w + gap);
+	const top = 62;
+	for (const r of seen) {
+		const x = left + (r.gx - minX) * (w + gap);
+		const y = top + (r.gy - minY) * (h + gap);
+		ctx.fillStyle =
+			r === d.room
+				? COLORS.text
+				: r.kind === "exit"
+					? COLORS.warning
+					: r.kind === "risk"
+						? COLORS.meteor
+						: r.kind === "loot"
+							? COLORS.coin
+							: r.cleared
+								? COLORS.dim
+								: COLORS.outline;
+		ctx.fillRect(x, y, w, h);
+	}
+}
+
+const DOOR_ORDER: Dir[] = ["n", "e", "s", "w"];
+
+/** Dungeon walls with door gaps (barred while the room is locked), and the stairs. */
+function drawRoom(ctx: CanvasRenderingContext2D, s: GameState, time: number) {
+	const d = s.dungeon;
+	if (!d) return;
+	const room = d.room;
+	if (room.kind === "risk") {
+		ctx.fillStyle = COLORS.riskTint;
+		ctx.fillRect(0, 0, WIDTH, HEIGHT);
+	}
+	ctx.fillStyle = COLORS.wall;
+	ctx.fillRect(0, 0, WIDTH, WALL);
+	ctx.fillRect(0, HEIGHT - WALL, WIDTH, WALL);
+	ctx.fillRect(0, 0, WALL, HEIGHT);
+	ctx.fillRect(WIDTH - WALL, 0, WALL, HEIGHT);
+	ctx.strokeStyle = COLORS.wallEdge;
+	ctx.lineWidth = 2;
+	ctx.strokeRect(WALL, WALL, WIDTH - 2 * WALL, HEIGHT - 2 * WALL);
+	const locked = isLocked(room);
+	for (const dir of DOOR_ORDER) {
+		if (!room.doors.includes(dir)) continue;
+		const across = dir === "n" || dir === "s";
+		const x = across ? WIDTH / 2 - DOOR_HALF : dir === "w" ? 0 : WIDTH - WALL;
+		const y = across
+			? dir === "n"
+				? 0
+				: HEIGHT - WALL
+			: HEIGHT / 2 - DOOR_HALF;
+		const w = across ? DOOR_HALF * 2 : WALL;
+		const h = across ? WALL : DOOR_HALF * 2;
+		ctx.fillStyle = locked ? COLORS.warning : COLORS.doorway;
+		ctx.fillRect(x, y, w, h);
+	}
+	if (room.kind === "exit" && room.cleared) {
+		const pulse = 1 + Math.sin(time * 4) * 0.06;
+		ctx.fillStyle = COLORS.doorway;
+		circle(ctx, STAIRS.x, STAIRS.y, STAIRS.r * pulse);
+		ctx.fill();
+		ctx.strokeStyle = COLORS.coin;
+		ctx.lineWidth = 3;
+		ctx.stroke();
+		ctx.textAlign = "center";
+		ctx.textBaseline = "middle";
+		text(ctx, "DOWN", STAIRS.x, STAIRS.y, 13, COLORS.coin);
+	}
 }
 
 function drawBoss(ctx: CanvasRenderingContext2D, boss: Boss, time: number) {
@@ -443,6 +543,7 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 	ctx.save();
 	ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
 	drawBackground(ctx, game.level);
+	drawRoom(ctx, game, v.clock);
 	const grounded = game.hazards.filter(
 		(h) => !["laser", "meteor", "wall"].includes(h.kind),
 	);
@@ -462,6 +563,12 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 		ctx.fillStyle = COLORS.slowTint;
 		ctx.fillRect(0, 0, WIDTH, HEIGHT);
 	}
+	if (v.fx.fade > 0) {
+		ctx.globalAlpha = v.fx.fade / FADE_TIME;
+		ctx.fillStyle = COLORS.doorway;
+		ctx.fillRect(0, 0, WIDTH, HEIGHT);
+		ctx.globalAlpha = 1;
+	}
 	if (v.fx.flash > 0) {
 		ctx.globalAlpha = (v.fx.flash / FLASH_TIME) * 0.7;
 		ctx.fillStyle = COLORS.text;
@@ -469,7 +576,12 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 		ctx.globalAlpha = 1;
 	}
 	if (v.screen !== "menu" && v.screen !== "lobby") drawHud(ctx, v);
-	if (v.fx.banner > 0) drawBanner(ctx, game.level, v.fx.banner);
+	if (v.fx.banner > 0) {
+		const label = game.dungeon
+			? `FLOOR ${game.dungeon.floor.depth}`
+			: `LEVEL ${game.level}`;
+		drawBanner(ctx, label, v.fx.banner);
+	}
 
 	if (v.screen === "menu") drawTitle(ctx, v);
 	else if (["paused", "over", "lobby"].includes(v.screen)) drawOverlay(ctx);

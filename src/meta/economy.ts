@@ -13,6 +13,9 @@ export interface RunStats {
 	powerUps: number;
 	dashes: number;
 	won: boolean;
+	/** Dungeon runs: gold from cleared rooms and chests, and floors finished. */
+	found?: number;
+	floors?: number;
 }
 
 export interface Stats {
@@ -68,7 +71,7 @@ export const upgradeCost = (level: number) => Math.round(150 * 1.7 ** level);
 
 /** Gold for a finished run: a little per second survived, more per coin, a win bonus. */
 export function runGold(run: RunStats): number {
-	const base = Math.floor(run.time) + run.coins * 2;
+	const base = Math.floor(run.time) + run.coins * 2 + (run.found ?? 0);
 	return base + (run.won ? 150 : 0);
 }
 
@@ -202,7 +205,7 @@ const QUESTS: Quest[] = [
 	},
 	{
 		id: "stage1",
-		text: "Clear a campaign stage",
+		text: "Finish a dungeon floor",
 		stat: "campaign",
 		target: 1,
 		count: "sum",
@@ -228,7 +231,7 @@ function runValue(run: RunStats, stat: QuestStat): number {
 		case "runs":
 			return 1;
 		case "campaign":
-			return run.mode === "campaign" && run.won ? 1 : 0;
+			return run.floors ?? 0;
 		default:
 			return run[stat];
 	}
@@ -303,14 +306,14 @@ export const SKINS: Skin[] = [
 		id: "golem",
 		name: "Stone Crown",
 		colors: { r: "#8d86a0", R: "#4a4458", y: "#ff7b25", Y: "#c4682a" },
-		unlock: "Beat the Stone Golem (campaign)",
+		unlock: "Beat the Stone Golem (campaign, floor 3)",
 		unlocked: (s) => s.bosses.includes("golem"),
 	},
 	{
 		id: "bat",
 		name: "Night Cloak",
 		colors: { r: "#5a2a8a", R: "#2a1a5e", w: "#ff5d73" },
-		unlock: "Beat the Bat Queen (campaign)",
+		unlock: "Beat the Bat Queen (campaign, floor 6)",
 		unlocked: (s) => s.bosses.includes("bat"),
 	},
 	{

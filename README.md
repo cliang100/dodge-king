@@ -4,15 +4,15 @@ A small browser arcade game. You're a king stuck in an arena: dodge whatever fli
 
 ## Modes
 
-- **Survival**: endless. Every 3 levels the game pauses and you pick one of three run-only powers (faster feet, a shield now, double coins, a second life...).
-- **Campaign**: walk a map of 8 stages. Each has a goal (survive, collect coins, or beat a boss). The Stone Golem and the Bat Queen can only be hurt by grabbing the blue crystals that appear. Hidden chests off the road pay gold.
+- **Survival**: endless. New hazards keep arriving (meteors from level 7, walls with one gap from level 9). Every 3 levels the game pauses and you pick one of three run-only powers (faster feet, a shield now, double coins, a second life...).
+- **Campaign**: a 6-floor roguelike dungeon. Each floor is a few connected rooms; fight rooms lock their doors until you survive or collect enough coins. Find the loot room's chest, risk a harder side room for more gold, and take the stairs in the exit room to pick a power and go deeper. The Stone Golem (floor 3) and the Bat Queen (floor 6) guard the stairs, have intro cutscenes and their own music, and can only be hurt by grabbing the blue crystals that appear.
 - **Versus**: up to 4 players start together on the same seed; whoever survives longest wins. Your opponent's arena plays in the corner, and once you're out you spectate. Quick match, or a private room with a 4-letter code. Upgrades are off in versus.
 
 ## Progression
 
-Every run pays gold: 1 per second survived, 2 per coin, plus bonuses for first-time survival milestones, first stage clears and versus placements.
+Every run pays gold: 1 per second survived, 2 per coin, plus bonuses for first-time survival milestones, gold found in the dungeon and versus placements.
 
-- **Upgrades** (main menu): permanent boosts to the shield, magnet, hourglass, bomb and dash, 10 levels each. Each level costs about 1.7x the last, so maxing everything takes a long time.
+- **Upgrades** (main menu): permanent boosts to the shield, magnet, hourglass, bomb and dash, 10 levels each. Each level costs about 1.7x the last, so maxing everything takes a long time. Level 10 adds a super effect (a 2-hit shield, a dash that passes through hazards, and so on).
 - **Skins**: unlocked by reaching survival levels, surviving 3 minutes, beating each boss, winning a versus match, and a 7-day login streak.
 - **Daily quests**: three per day, the same for everyone, reset at midnight.
 - **Login rewards**: a 7-day streak from 50 to 500 gold; missing a day starts it over.

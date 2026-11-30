@@ -9,17 +9,11 @@ import {
 	toggleMusic,
 } from "./audio/music";
 import { babble, playSound } from "./audio/sfx";
-import { BOSS_Y, BOSSES } from "./game/boss";
-import {
-	CHESTS,
-	isUnlocked,
-	MAP_START,
-	STAGES,
-	stageAt,
-} from "./game/campaign";
+import { BOSS_Y, BOSSES, type Boss } from "./game/boss";
+import { makeFloor } from "./game/dungeon";
 import { choosePerk, createGame, scoreOf, update } from "./game/game";
 import type { PerkId } from "./game/perks";
-import { HEIGHT, overlaps, type Rng, WIDTH } from "./game/world";
+import { HEIGHT, type Rng, WIDTH } from "./game/world";
 import { bindInput, toWorld } from "./input/input";
 import { clearPendingScore, offerScore, openLeaderboard } from "./leaderboard";
 import { dayKey, type RunStats, SKINS, type UpgradeId } from "./meta/economy";
@@ -29,20 +23,18 @@ import {
 	claimLogin,
 	claimQuest,
 	claimReferrals,
-	clearStage,
 	freshSkins,
 	loadProfile,
-	openChest,
 	questsFor,
+	recordDungeon,
 	rewardFeedback,
 	saveProfile,
 } from "./meta/profile";
 import { codeOf, FEEDBACK_GOLD, isCode, WELCOME_GOLD } from "./meta/referral";
-import { buttonAt, drawButtons } from "./render/buttons";
+import { buttonAt } from "./render/buttons";
 import { draw, type Screen, text } from "./render/draw";
 import { createEffects, emit, stepEffects } from "./render/effects";
 import { icons } from "./render/icons";
-import { drawMap } from "./render/map";
 import { drawSnapshot } from "./render/spectate";
 import { king } from "./render/sprites";
 import { referralCount, reportReferral, sendFeedback } from "./social";
@@ -54,7 +46,6 @@ import {
 	menuPanel,
 	pausePanel,
 	resultsPanel,
-	stagePanel,
 } from "./ui/panels";
 import { invitePanel, ratePanel, shopPanel } from "./ui/social";
 import { hide, isOpen, show, toast } from "./ui/ui";
@@ -74,7 +65,6 @@ import { cleanName, isOver, PLACE_GOLD, standings } from "./versus/rooms";
 const MAX_DT = 0.05;
 const DEATH_TIME = 0.9;
 const DEATH_SLOWMO = 0.3;
-const MAP_SPEED = 200;
 
 function getCanvas() {
 	const canvas = document.querySelector<HTMLCanvasElement>("#game");
@@ -97,8 +87,6 @@ let game = createGame();
 let screen: Screen = "menu";
 let song: Song = "title";
 let deathTimer = 0;
-const map = { ...MAP_START, moving: false };
-let stageIndex = -1;
 
 const NAME_KEY = "dodge-king:name";
 let match: Match | null = null;
@@ -162,8 +150,8 @@ function showMenu() {
 				{
 					label: "Campaign",
 					icon: icons.campaign,
-					action: openMap,
-					hint: "Stages and bosses on a map.",
+					action: startDungeon,
+					hint: "Locked rooms, loot and bosses, 6 floors deep.",
 				},
 				{
 					label: "Versus",
@@ -347,7 +335,6 @@ function sync(dt: number, request: () => Promise<Match>, every = SEND_EVERY) {
 
 function startVersus() {
 	if (!match) return;
-	stageIndex = -1;
 	game = createGame();
 	matchRng = seeded(match.room.seed);
 	watching = 0;
@@ -553,73 +540,16 @@ function reportInvite() {
 }
 
 function startSurvival() {
-	stageIndex = -1;
 	game = createGame({ upgrades: profile.upgrades, perks: true });
 	begin();
 }
 
-function openMap() {
-	hide();
-	readInput();
-	if (screen !== "map") {
-		stopMusic();
-		music("title");
-	}
-	screen = "map";
-	game = createGame();
-}
-
-function openStage(index: number) {
-	const stage = STAGES[index];
-	if (!stage || !isUnlocked(index, profile.campaign)) {
-		playSound("deny");
-		return;
-	}
-	playSound("select");
-	show(
-		stagePanel(
-			stage,
-			index === profile.campaign,
-			() => playStage(index),
-			openMap,
-		),
-		openMap,
-	);
-}
-
-function playStage(index: number) {
-	const stage = STAGES[index];
-	if (!stage) return;
-	stageIndex = index;
-	game = createGame({ upgrades: profile.upgrades, stage });
+function startDungeon() {
+	game = createGame({
+		upgrades: profile.upgrades,
+		floor: makeFloor(1, Math.random),
+	});
 	begin();
-}
-
-function walkMap(dt: number) {
-	const input = readInput();
-	const len = Math.hypot(input.dx, input.dy);
-	map.moving = len > 0;
-	if (len > 0) {
-		map.x = Math.min(
-			WIDTH - 12,
-			Math.max(12, map.x + (input.dx / len) * MAP_SPEED * dt),
-		);
-		map.y = Math.min(
-			HEIGHT - 12,
-			Math.max(20, map.y + (input.dy / len) * MAP_SPEED * dt),
-		);
-	}
-	for (const chest of CHESTS) {
-		if (overlaps({ ...map, r: 12 }, chest) && openChest(profile, chest)) {
-			saveProfile(profile);
-			playSound("claim");
-			toast(`Found a chest: +${chest.gold} gold`);
-		}
-	}
-	if (input.dash) {
-		const near = stageAt(map.x, map.y);
-		if (near >= 0) openStage(near);
-	}
 }
 
 function begin() {
@@ -628,20 +558,25 @@ function begin() {
 	clearPendingScore();
 	setTempo(1);
 	stopMusic();
-	const boss = game.boss;
-	// Retries skip the cutscene; once per boss per visit is enough.
-	if (boss && !seenIntros.has(boss.id)) {
-		seenIntros.add(boss.id);
-		const stats = BOSSES[boss.id];
-		screen = "intro";
-		boss.y = -boss.r * 2;
-		show(
-			introPanel(stats.name, stats.intro, () => babble(stats.voice), fight),
-			fight,
-		);
+	fight();
+}
+
+/** Boss cutscene, then the fight. Retries skip it; once per boss per visit is enough. */
+function meetBoss(boss: Boss) {
+	if (seenIntros.has(boss.id)) {
+		music(boss.id);
 		return;
 	}
-	fight();
+	seenIntros.add(boss.id);
+	const stats = BOSSES[boss.id];
+	screen = "intro";
+	stopMusic();
+	boss.y = -boss.r * 2;
+	readInput();
+	show(
+		introPanel(stats.name, stats.intro, () => babble(stats.voice), fight),
+		fight,
+	);
 }
 
 function fight() {
@@ -658,7 +593,7 @@ function pause() {
 	if (screen !== "playing" || game.choice || match) return;
 	screen = "paused";
 	stopMusic();
-	show(pausePanel(resume, stageIndex >= 0 ? openMap : goMenu), resume);
+	show(pausePanel(resume, goMenu), resume);
 }
 
 function resume() {
@@ -683,12 +618,14 @@ function gameOver() {
 
 function runStats(): RunStats {
 	return {
-		mode: game.stage ? "campaign" : "survival",
+		mode: game.dungeon ? "campaign" : "survival",
 		time: game.time,
 		level: game.level,
 		score: scoreOf(game),
 		won: game.won,
 		...game.counters,
+		found: game.dungeon?.found ?? 0,
+		floors: game.dungeon?.floorsCleared ?? 0,
 	};
 }
 
@@ -697,31 +634,30 @@ function finishRun() {
 	const run = runStats();
 	const result = applyRun(profile, run, today());
 	const extra: string[] = [];
-	const stage = game.stage;
-	if (stage && game.won) {
-		const reward = clearStage(profile, stageIndex);
-		if (reward) {
-			result.gold += reward;
-			extra.push(`First clear: +${reward} gold`);
-		}
+	const dungeon = game.dungeon;
+	if (dungeon) {
+		recordDungeon(profile, dungeon.floor.depth, dungeon.bosses);
+		if (dungeon.found)
+			extra.push(`Found in the dungeon: ${dungeon.found} gold`);
 	}
 	extra.push(...freshSkins(profile).map((s) => `New skin unlocked: ${s.name}`));
 	saveProfile(profile);
 	reportInvite();
 	music("title");
-	const retry = stageIndex;
 	show(
 		resultsPanel(
-			stage
+			dungeon
 				? {
-						title: game.won ? "Stage clear!" : "Defeated",
-						lines: [stage.name, `${Math.floor(run.time)} s`],
+						title: game.won ? "Dungeon cleared!" : "Defeated",
+						lines: [
+							`Reached floor ${dungeon.floor.depth}`,
+							`${Math.floor(run.time)} s`,
+						],
 						result,
 						extra,
-						again: game.won ? "Continue" : "Retry",
-						onAgain: game.won ? openMap : () => playStage(retry),
-						menu: "Map",
-						onMenu: openMap,
+						again: "Try again",
+						onAgain: startDungeon,
+						onMenu: goMenu,
 					}
 				: {
 						title: "Game Over",
@@ -736,9 +672,9 @@ function finishRun() {
 						onMenu: goMenu,
 					},
 		),
-		stage ? openMap : goMenu,
+		goMenu,
 	);
-	if (!stage) offerScore(run.score, () => screen === "over");
+	if (!dungeon) offerScore(run.score, () => screen === "over");
 }
 
 function frame(now: number) {
@@ -749,6 +685,8 @@ function frame(now: number) {
 			playSound(event.type, event.combo);
 			emit(fx, event);
 			if (event.type === "level") setTempo(game.level);
+			if (event.type === "boss" && game.boss) meetBoss(game.boss);
+			if (event.type === "clear" && song !== "game") music("game");
 			if (event.type === "choice" && game.choice)
 				show(choicePanel(game.level, game.perks, game.choice, pick));
 			if (event.type === "hit") {
@@ -777,7 +715,6 @@ function frame(now: number) {
 	if (screen === "playing" && match) tickVersus(dt);
 	if (screen === "lobby") tickLobby(dt);
 	if (screen === "spectate") tickSpectate(dt);
-	if (screen === "map" && !isOpen()) walkMap(dt);
 	if (screen === "dying") {
 		deathTimer -= dt;
 		if (deathTimer <= 0) {
@@ -788,7 +725,7 @@ function frame(now: number) {
 	if (screen !== "paused") {
 		stepEffects(fx, screen === "dying" ? dt * DEATH_SLOWMO : dt);
 	}
-	const moving = screen === "playing" || (screen === "map" && !isOpen());
+	const moving = screen === "playing";
 	if (controls) controls.hidden = !touch.matches || !moving || !!game.choice;
 	const view = {
 		screen,
@@ -802,17 +739,7 @@ function frame(now: number) {
 		fx,
 		clock: now / 1000,
 	};
-	if (screen === "map") {
-		drawMap(ctx, {
-			...map,
-			cleared: profile.campaign,
-			chests: profile.chests,
-			skin: view.skin,
-			touch: view.touch,
-			clock: view.clock,
-		});
-		drawButtons(ctx, view);
-	} else draw(ctx, view);
+	draw(ctx, view);
 	const target = match ? watched() : null;
 	if (target && screen === "playing")
 		drawSnapshot(ctx, target.snap, target.name, view.skin, 584, 76, 200);
@@ -835,22 +762,13 @@ function frame(now: number) {
 // Browsers only allow sound after a gesture, so the title music starts on the first one.
 function firstGesture() {
 	unlockAudio();
-	if (screen === "menu" || screen === "over" || screen === "map")
-		music(song, false);
+	if (screen === "menu" || screen === "over") music(song, false);
 }
 window.addEventListener("pointerdown", firstGesture, { capture: true });
 window.addEventListener("keydown", firstGesture, { capture: true });
 
 window.addEventListener("keydown", (e) => {
 	if (e.repeat) return;
-	if (screen === "map" && !isOpen()) {
-		if (e.code === "Escape") goMenu();
-		if (e.code === "Enter") {
-			// Otherwise the same key press also clicks Play on the panel it opens.
-			e.preventDefault();
-			openStage(stageAt(map.x, map.y));
-		}
-	}
 	if (e.code === "Escape" || e.code === "KeyP") {
 		if (screen === "playing") pause();
 	} else if (e.code === "Tab" && match) {
@@ -876,10 +794,6 @@ canvas.addEventListener("pointerdown", (e) => {
 	else if (button === "scores") openLeaderboard();
 	else if (match && (screen === "spectate" || (x > 584 && y > 76 && y < 230)))
 		watching++;
-	else if (screen === "map" && !isOpen()) {
-		const tapped = stageAt(x, y);
-		if (tapped >= 0) openStage(tapped);
-	}
 });
 
 window.addEventListener("pagehide", leaveMatch);

@@ -12,10 +12,9 @@ import {
 	claimLogin,
 	claimQuest,
 	claimReferrals,
-	clearStage,
 	createProfile,
 	freshSkins,
-	openChest,
+	recordDungeon,
 	rewardFeedback,
 } from "./profile";
 
@@ -82,22 +81,12 @@ describe("profile", () => {
 		expect(buyUpgrade(empty, "dash")).toBe(false);
 	});
 
-	it("pays a stage reward only on its first clear, in order", () => {
+	it("records the deepest floor and each boss once", () => {
 		const p = createProfile("a");
-		expect(clearStage(p, 1)).toBe(0);
-		expect(clearStage(p, 0)).toBe(100);
-		expect(clearStage(p, 0)).toBe(0);
-		expect(p.campaign).toBe(1);
-	});
-
-	it("opens a chest once, after its area unlocks", () => {
-		const p = createProfile("a");
-		const chest = { id: "x", x: 0, y: 0, r: 10, gold: 150, after: 1 };
-		expect(openChest(p, chest)).toBe(false);
-		p.campaign = 1;
-		expect(openChest(p, chest)).toBe(true);
-		expect(openChest(p, chest)).toBe(false);
-		expect(p.gold).toBe(150);
+		recordDungeon(p, 3, ["golem"]);
+		recordDungeon(p, 2, ["golem"]);
+		expect(p.deepest).toBe(3);
+		expect(p.stats.bosses).toEqual(["golem"]);
 	});
 
 	it("pays each referral once, up to the cap, and feedback once", () => {

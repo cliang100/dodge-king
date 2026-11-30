@@ -81,6 +81,23 @@ const sounds: Record<SoundName, (combo: number) => void> = {
 		for (const [i, f] of [523, 659, 784].entries())
 			tone(f, 0.12, "square", f, i * 0.1);
 	},
+	door: () => tone(240, 0.15, "triangle", 360),
+	boss: () => {
+		tone(80, 0.9, "sawtooth", 40);
+		tone(120, 0.9, "square", 60, 0.1);
+	},
+	clear: () => {
+		for (const [i, f] of [659, 784, 988, 1319].entries())
+			tone(f, 0.1, "square", f, i * 0.07);
+	},
+	floor: () => {
+		for (const [i, f] of [784, 659, 523, 392].entries())
+			tone(f, 0.14, "triangle", f, i * 0.1);
+	},
+	chest: () => {
+		for (const [i, f] of [523, 784, 1047, 1568].entries())
+			tone(f, 0.12, "square", f, i * 0.06);
+	},
 };
 
 export const playSound = (name: SoundName, combo = 1) => sounds[name](combo);
