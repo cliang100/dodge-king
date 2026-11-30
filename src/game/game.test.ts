@@ -189,6 +189,50 @@ describe("game", () => {
 		expect(s.warnings).toHaveLength(0);
 	});
 
+	it("maxed magnet, hourglass and bomb add their super effects", () => {
+		const maxed = (id: "magnet" | "slow" | "bomb") =>
+			createGame({
+				upgrades: { shield: 0, magnet: 0, slow: 0, bomb: 0, dash: 0, [id]: 10 },
+			});
+
+		const m = maxed("magnet");
+		m.magnet = 5;
+		m.pickups.push({
+			kind: "slow",
+			x: m.player.x + 150,
+			y: m.player.y,
+			r: 10,
+			ttl: 5,
+		});
+		update(m, idle, 0.1, rng);
+		expect(m.pickups[0]?.x).toBeLessThan(m.player.x + 150);
+
+		const h = maxed("slow");
+		h.slow = 5;
+		h.hazards.push({
+			kind: "arrow",
+			x: 100,
+			y: 100,
+			r: 5,
+			vx: 200,
+			vy: 0,
+			ttl: 5,
+		});
+		update(h, idle, 0.1, rng);
+		expect(h.hazards[0]?.x).toBeCloseTo(106);
+
+		const b = maxed("bomb");
+		b.pickups.push({
+			kind: "bomb",
+			x: b.player.x,
+			y: b.player.y,
+			r: 10,
+			ttl: 5,
+		});
+		update(b, idle, 0.01, rng);
+		expect(b.player.invulnerable).toBeGreaterThan(1);
+	});
+
 	it("uses the shield to absorb one hit", () => {
 		const s = createGame();
 		s.player.shield = 1;

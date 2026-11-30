@@ -26,6 +26,10 @@ export interface Stats {
 
 export const MAX_UPGRADE = 10;
 
+/** Each upgrade's last level adds a "super" effect on top of the usual boost. */
+const atMax = (level: number, text: string) =>
+	level === MAX_UPGRADE ? `, ${text}` : "";
+
 export const UPGRADES: Record<
 	UpgradeId,
 	{ name: string; effect: (l: number) => string }
@@ -33,21 +37,27 @@ export const UPGRADES: Record<
 	shield: {
 		name: "Shield",
 		effect: (l) =>
-			`${(1 + 0.15 * l).toFixed(2)} s safe after a block${l === MAX_UPGRADE ? ", blocks 2 hits" : ""}`,
+			`${(1 + 0.15 * l).toFixed(2)} s safe after a block${atMax(l, "blocks 2 hits")}`,
 	},
 	magnet: {
 		name: "Magnet",
-		effect: (l) => `${6 + 0.5 * l} s, ${220 + 10 * l} px reach`,
+		effect: (l) =>
+			`${6 + 0.5 * l} s, ${220 + 10 * l} px reach${atMax(l, "pulls power-ups too")}`,
 	},
 	slow: {
 		name: "Hourglass",
-		effect: (l) => `${(5 + 0.4 * l).toFixed(1)} s of slow time`,
+		effect: (l) =>
+			`${(5 + 0.4 * l).toFixed(1)} s of slow time${atMax(l, "much slower")}`,
 	},
-	bomb: { name: "Bomb", effect: (l) => `+${10 * l} points per hazard cleared` },
+	bomb: {
+		name: "Bomb",
+		effect: (l) =>
+			`+${10 * l} points per hazard cleared${atMax(l, "1.5 s safe after")}`,
+	},
 	dash: {
 		name: "Dash",
 		effect: (l) =>
-			`${dashCooldown(l).toFixed(2)} s cooldown${l === MAX_UPGRADE ? ", passes through hazards" : ""}`,
+			`${dashCooldown(l).toFixed(2)} s cooldown${atMax(l, "passes through hazards")}`,
 	},
 };
 

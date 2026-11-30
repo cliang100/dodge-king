@@ -31,6 +31,8 @@ const MAGNET_TIME = 6;
 const MAGNET_PULL = 320;
 const SLOW_TIME = 5;
 const SLOW_FACTOR = 0.5;
+const SUPER_SLOW_FACTOR = 0.3;
+const BOMB_SAFE_TIME = 1.5;
 export const WARNING_TIME = 0.7;
 
 export interface Player extends Circle {
@@ -203,8 +205,10 @@ const magnetTime = (s: GameState) =>
 	MAGNET_TIME + 0.5 * s.upgrades.magnet + 4 * stacks(s, "bigMagnet");
 const slowTime = (s: GameState) => SLOW_TIME + 0.4 * s.upgrades.slow;
 const safeTime = (s: GameState) => 1 + 0.15 * s.upgrades.shield;
-const shieldHits = (s: GameState) =>
-	s.upgrades.shield === MAX_UPGRADE ? 2 : 1;
+const maxed = (s: GameState, id: UpgradeId) => s.upgrades[id] === MAX_UPGRADE;
+const shieldHits = (s: GameState) => (maxed(s, "shield") ? 2 : 1);
+const slowFactor = (s: GameState) =>
+	maxed(s, "slow") ? SUPER_SLOW_FACTOR : SLOW_FACTOR;
 const playerSpeed = (s: GameState) =>
 	PLAYER_SPEED * (1 + 0.12 * stacks(s, "swift"));
 const powerUpChance = (s: GameState) =>
@@ -288,12 +292,16 @@ function spawnPickup(s: GameState, rng: Rng): Pickup | null {
 	};
 }
 
-function pullCoins(pickups: Pickup[], to: Circle, range: number, dt: number) {
-	for (const p of pickups) {
+function pullPickups(s: GameState, dt: number) {
+	const to = s.player;
+	const range = magnetRange(s);
+	const pullsPowerUps = maxed(s, "magnet");
+	for (const p of s.pickups) {
 		const dx = to.x - p.x;
 		const dy = to.y - p.y;
 		const dist = Math.hypot(dx, dy);
-		if (p.kind !== "coin" || dist > range || dist === 0) continue;
+		const pulled = p.kind === "coin" || (pullsPowerUps && p.kind !== "orb");
+		if (!pulled || dist > range || dist === 0) continue;
 		const step = Math.min(dist, MAGNET_PULL * dt);
 		p.x += (dx / dist) * step;
 		p.y += (dy / dist) * step;
@@ -329,6 +337,8 @@ function collect(s: GameState, p: Pickup): GameEvent {
 			s.bonus += 10 * s.upgrades.bomb * s.hazards.length;
 			s.hazards = [];
 			s.warnings = [];
+			if (maxed(s, "bomb"))
+				s.player.invulnerable = Math.max(s.player.invulnerable, BOMB_SAFE_TIME);
 			break;
 	}
 	return event;
@@ -361,7 +371,7 @@ export function update(
 	}
 
 	// Slow-time affects everything except the player.
-	const worldDt = s.slow > 0 ? dt * SLOW_FACTOR : dt;
+	const worldDt = s.slow > 0 ? dt * slowFactor(s) : dt;
 	s.slow = Math.max(0, s.slow - dt);
 
 	for (const w of s.warnings) w.delay -= worldDt;
@@ -402,7 +412,7 @@ export function update(
 
 	s.comboTimer = Math.max(0, s.comboTimer - dt);
 	s.magnet = Math.max(0, s.magnet - dt);
-	if (s.magnet > 0) pullCoins(s.pickups, player, magnetRange(s), dt);
+	if (s.magnet > 0) pullPickups(s, dt);
 
 	s.pickups = s.pickups.filter((p) => {
 		p.ttl -= dt;
@@ -422,7 +432,7 @@ export function update(
 	}
 
 	// Dashing is just a fast move; only a maxed dash upgrade passes through hazards.
-	const phasing = player.dashTime > 0 && s.upgrades.dash === MAX_UPGRADE;
+	const phasing = player.dashTime > 0 && maxed(s, "dash");
 	if (player.invulnerable > 0 || phasing) return events;
 	const hit = s.hazards.find((h) => hits(player, h));
 	const touchedBoss = s.boss !== null && overlaps(player, s.boss);
