@@ -13,6 +13,7 @@ import {
 	goalProgress,
 	magnetRange,
 	scoreOf,
+	squireAt,
 	WARNING_TIME,
 } from "../game/game";
 import { type Hazard, WALL_GAP } from "../game/hazards";
@@ -556,6 +557,13 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 	}
 	for (const h of game.hazards) drawHazard(ctx, h);
 	if (alive) drawPlayer(ctx, game, v.skin);
+	const squire = alive ? squireAt(game) : null;
+	if (squire) {
+		// Faded while it recovers between swats.
+		ctx.globalAlpha = game.dungeon?.squire?.cooldown ? 0.45 : 1;
+		drawSprite(ctx, sprites.shield, squire.x, squire.y, 1.8);
+		ctx.globalAlpha = 1;
+	}
 	for (const w of game.warnings) drawWarning(ctx, w);
 	drawEffects(ctx, v.fx);
 	ctx.restore();

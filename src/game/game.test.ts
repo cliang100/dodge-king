@@ -15,6 +15,7 @@ import {
 	type Input,
 	levelAt,
 	scoreOf,
+	squireAt,
 	update,
 	WARNING_TIME,
 } from "./game";
@@ -424,6 +425,33 @@ describe("game", () => {
 		expect(types(update(s, idle, 0.01, rng))).toContain("chest");
 		expect(s.dungeon?.found).toBeGreaterThan(0);
 		expect(s.dungeon?.room.cleared).toBe(true);
+	});
+
+	it("the first chest brings a squire that swats a hazard, then rests", () => {
+		const s = besideRoom({ ...room(1, "loot", null, []), cleared: false });
+		walkEast(s);
+		const chest = s.pickups.find((p) => p.kind === "chest");
+		if (!chest) throw new Error("no chest");
+		s.player.x = chest.x;
+		s.player.y = chest.y;
+		expect(types(update(s, idle, 0.01, rng))).toContain("squire");
+		const at = squireAt(s);
+		if (!at) throw new Error("no squire");
+		const arrow = () =>
+			s.hazards.push({
+				kind: "arrow",
+				x: at.x,
+				y: at.y,
+				r: 5,
+				vx: 0,
+				vy: 0,
+				ttl: 5,
+			});
+		arrow();
+		expect(types(update(s, idle, 0.001, rng))).toContain("swat");
+		expect(s.hazards).toHaveLength(0);
+		arrow();
+		expect(types(update(s, idle, 0.001, rng))).not.toContain("swat");
 	});
 
 	it("hurts a boss with crystals, then the stairs lead to the next floor", () => {

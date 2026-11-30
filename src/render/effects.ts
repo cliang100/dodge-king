@@ -117,6 +117,20 @@ const BURSTS: Record<GameEvent["type"], Burst> = {
 		text: "ROOM CLEAR",
 	},
 	floor: { count: 0, speed: 0, colors: [], shake: 0 },
+	squire: {
+		count: 20,
+		speed: 140,
+		colors: ["#e8e8f0", "#4cc9f0"],
+		shake: 0,
+		text: "A SQUIRE JOINS!",
+	},
+	swat: {
+		count: 12,
+		speed: 160,
+		colors: ["#e8e8f0", "#ffffff"],
+		shake: 2,
+		text: "SWAT",
+	},
 	chest: {
 		count: 30,
 		speed: 220,

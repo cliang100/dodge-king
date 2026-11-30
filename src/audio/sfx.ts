@@ -82,6 +82,11 @@ const sounds: Record<SoundName, (combo: number) => void> = {
 			tone(f, 0.12, "square", f, i * 0.1);
 	},
 	door: () => tone(240, 0.15, "triangle", 360),
+	squire: () => {
+		for (const [i, f] of [392, 523, 659, 784].entries())
+			tone(f, 0.12, "triangle", f, i * 0.08);
+	},
+	swat: () => tone(900, 0.1, "square", 300),
 	boss: () => {
 		tone(80, 0.9, "sawtooth", 40);
 		tone(120, 0.9, "square", 60, 0.1);

@@ -50,6 +50,11 @@ const BOMB_SAFE_TIME = 1.5;
 export const WARNING_TIME = 0.7;
 /** Stairs wait a moment after the exit room clears, so nobody falls down them by accident. */
 const STAIRS_DELAY = 1;
+const SQUIRE_ORBIT = 42;
+const SQUIRE_SPIN = 3;
+const SQUIRE_COOLDOWN = 5;
+/** Hazards small enough for the squire to swat away. */
+const SWATTABLE = new Set(["arrow", "boulder", "bat", "splitter"]);
 
 export interface Player extends Circle {
 	/** Hits the shield can still block: 1, or 2 with a maxed shield upgrade. */
@@ -94,7 +99,9 @@ export interface GameEvent {
 		| "door"
 		| "boss"
 		| "clear"
-		| "floor";
+		| "floor"
+		| "squire"
+		| "swat";
 	x: number;
 	y: number;
 	combo?: number;
@@ -129,6 +136,19 @@ export interface DungeonRun {
 	found: number;
 	floorsCleared: number;
 	bosses: BossId[];
+	/** Companion found in the first chest: circles the king and swats a hazard now and then. */
+	squire: { angle: number; cooldown: number } | null;
+}
+
+/** Where the squire is right now. */
+export function squireAt(s: GameState): Circle | null {
+	const sq = s.dungeon?.squire;
+	if (!sq) return null;
+	return {
+		x: s.player.x + Math.cos(sq.angle) * SQUIRE_ORBIT,
+		y: s.player.y + Math.sin(sq.angle) * SQUIRE_ORBIT,
+		r: 10,
+	};
 }
 
 export interface GameState {
@@ -209,6 +229,7 @@ export function createGame(options: GameOptions = {}): GameState {
 						found: 0,
 						floorsCleared: 0,
 						bosses: [],
+						squire: null,
 					}
 				: null,
 		boss: null,
@@ -434,6 +455,7 @@ function collect(s: GameState, p: Pickup): GameEvent {
 			d.found += reward;
 			d.room.cleared = true;
 			event.points = reward;
+			if (!d.squire) d.squire = { angle: 0, cooldown: 0 };
 			break;
 		}
 		case "coin": {
@@ -557,6 +579,7 @@ export function update(
 	s.magnet = Math.max(0, s.magnet - dt);
 	if (s.magnet > 0) pullPickups(s, dt);
 
+	const hadSquire = !!d?.squire;
 	s.pickups = s.pickups.filter((p) => {
 		p.ttl -= dt;
 		if (!overlaps(player, p)) return p.ttl > 0;
@@ -567,6 +590,21 @@ export function update(
 		}
 		return false;
 	});
+	if (d?.squire && !hadSquire)
+		events.push({ type: "squire", x: player.x, y: player.y });
+	const squire = squireAt(s);
+	if (d?.squire && squire) {
+		d.squire.angle += SQUIRE_SPIN * dt;
+		d.squire.cooldown = Math.max(0, d.squire.cooldown - dt);
+		const target = s.hazards.find(
+			(h) => SWATTABLE.has(h.kind) && overlaps(squire, h),
+		);
+		if (target && d.squire.cooldown === 0) {
+			s.hazards = s.hazards.filter((h) => h !== target);
+			d.squire.cooldown = SQUIRE_COOLDOWN;
+			events.push({ type: "swat", x: target.x, y: target.y });
+		}
+	}
 	if (d && isLocked(d.room) && goalProgress(s) >= 1) {
 		clearRoom(s, d, events);
 		return events;
