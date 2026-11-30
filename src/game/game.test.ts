@@ -91,19 +91,25 @@ describe("game", () => {
 		);
 	});
 
-	it("cannot be hit mid-dash", () => {
-		const s = createGame();
-		s.player.dashTime = 0.1;
-		s.hazards.push({
-			kind: "boulder",
-			x: s.player.x,
-			y: s.player.y,
-			r: 18,
-			vx: 0,
-			vy: 0,
-			ttl: 5,
-		});
-		expect(types(update(s, idle, 0.01, rng))).not.toContain("hit");
+	it("only passes through hazards mid-dash with a maxed dash upgrade", () => {
+		const dashInto = (dash: number) => {
+			const s = createGame({
+				upgrades: { shield: 0, magnet: 0, slow: 0, bomb: 0, dash },
+			});
+			s.player.dashTime = 0.1;
+			s.hazards.push({
+				kind: "boulder",
+				x: s.player.x,
+				y: s.player.y,
+				r: 18,
+				vx: 0,
+				vy: 0,
+				ttl: 5,
+			});
+			return types(update(s, idle, 0.01, rng));
+		};
+		expect(dashInto(9)).toContain("hit");
+		expect(dashInto(10)).not.toContain("hit");
 	});
 
 	it("collects coins for points", () => {

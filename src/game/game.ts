@@ -1,4 +1,4 @@
-import { dashCooldown, type UpgradeId } from "../meta/economy";
+import { dashCooldown, MAX_UPGRADE, type UpgradeId } from "../meta/economy";
 import { type Boss, createBoss, hurtBoss, stepBoss } from "./boss";
 import type { Stage } from "./campaign";
 import {
@@ -418,7 +418,9 @@ export function update(
 		return events;
 	}
 
-	if (player.invulnerable > 0 || player.dashTime > 0) return events;
+	// Dashing is just a fast move; only a maxed dash upgrade passes through hazards.
+	const phasing = player.dashTime > 0 && s.upgrades.dash === MAX_UPGRADE;
+	if (player.invulnerable > 0 || phasing) return events;
 	const hit = s.hazards.find((h) => hits(player, h));
 	const touchedBoss = s.boss !== null && overlaps(player, s.boss);
 	if (!hit && !touchedBoss) {

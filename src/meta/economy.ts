@@ -45,7 +45,8 @@ export const UPGRADES: Record<
 	bomb: { name: "Bomb", effect: (l) => `+${10 * l} points per hazard cleared` },
 	dash: {
 		name: "Dash",
-		effect: (l) => `${dashCooldown(l).toFixed(2)} s cooldown`,
+		effect: (l) =>
+			`${dashCooldown(l).toFixed(2)} s cooldown${l === MAX_UPGRADE ? ", passes through hazards" : ""}`,
 	},
 };
 
