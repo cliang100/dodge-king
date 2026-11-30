@@ -1,4 +1,4 @@
-import { COIN_POINTS, type GameEvent, NEAR_MISS_POINTS } from "../game/game";
+import { type GameEvent, NEAR_MISS_POINTS } from "../game/game";
 import type { Rng } from "../game/world";
 
 export interface Particle {
@@ -89,6 +89,7 @@ const BURSTS: Record<GameEvent["type"], Burst> = {
 		text: `CLOSE! +${NEAR_MISS_POINTS}`,
 	},
 	dash: { count: 8, speed: 90, colors: ["#ffffff", "#c8c3ff"], shake: 0 },
+	choice: { count: 0, speed: 0, colors: [], shake: 0 },
 };
 
 const GRAVITY = 300;
@@ -125,7 +126,7 @@ export function emit(fx: Effects, event: GameEvent, rng: Rng = Math.random) {
 	const combo = event.combo ?? 1;
 	const text =
 		event.type === "coin"
-			? `+${COIN_POINTS * combo}${combo > 1 ? ` x${combo}` : ""}`
+			? `+${event.points ?? 0}${combo > 1 ? ` x${combo}` : ""}`
 			: burst.text;
 	if (text) {
 		fx.texts.push({

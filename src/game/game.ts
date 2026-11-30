@@ -1,3 +1,4 @@
+import { dashCooldown, type UpgradeId } from "../meta/economy";
 import {
 	type Hazard,
 	hazardInterval,
@@ -8,12 +9,13 @@ import {
 	spawnHazard,
 	split,
 } from "./hazards";
+import { CHOICE_EVERY, type PerkId, rollPerks } from "./perks";
 import { type Circle, HEIGHT, overlaps, type Rng, WIDTH } from "./world";
 
 const PLAYER_SPEED = 260;
 const DASH_SPEED = 800;
 const DASH_TIME = 0.15;
-export const DASH_COOLDOWN = 1.2;
+export const DASH_COOLDOWN = dashCooldown(0);
 const LEVEL_TIME = 15;
 export const COIN_POINTS = 50;
 const COMBO_WINDOW = 2;
@@ -24,11 +26,9 @@ const PICKUP_INTERVAL = 2.5;
 const MAX_PICKUPS = 3;
 const POWER_UP_CHANCE = 0.2;
 const MAGNET_TIME = 6;
-export const MAGNET_RANGE = 220;
 const MAGNET_PULL = 320;
 const SLOW_TIME = 5;
 const SLOW_FACTOR = 0.5;
-const INVULNERABLE_TIME = 1;
 export const WARNING_TIME = 0.7;
 
 export interface Player extends Circle {
@@ -59,10 +59,35 @@ export interface Warning {
 }
 
 export interface GameEvent {
-	type: Pickup["kind"] | "block" | "hit" | "level" | "dash" | "split" | "close";
+	type:
+		| Pickup["kind"]
+		| "block"
+		| "hit"
+		| "level"
+		| "dash"
+		| "split"
+		| "close"
+		| "choice";
 	x: number;
 	y: number;
 	combo?: number;
+	points?: number;
+}
+
+export type Upgrades = Record<UpgradeId, number>;
+
+export interface GameOptions {
+	upgrades?: Upgrades;
+	/** Offer perk cards every few levels (survival only). */
+	perks?: boolean;
+}
+
+/** Counted for daily quests and rewards. */
+export interface RunCounters {
+	coins: number;
+	closeCalls: number;
+	powerUps: number;
+	dashes: number;
 }
 
 export interface GameState {
@@ -79,9 +104,23 @@ export interface GameState {
 	pickupTimer: number;
 	magnet: number;
 	slow: number;
+	upgrades: Upgrades;
+	perks: PerkId[];
+	offerPerks: boolean;
+	/** Perk cards on screen; the game waits until one is picked. */
+	choice: PerkId[] | null;
+	counters: RunCounters;
 }
 
-export function createGame(): GameState {
+const NO_UPGRADES: Upgrades = {
+	shield: 0,
+	magnet: 0,
+	slow: 0,
+	bomb: 0,
+	dash: 0,
+};
+
+export function createGame(options: GameOptions = {}): GameState {
 	return {
 		time: 0,
 		level: 1,
@@ -106,7 +145,37 @@ export function createGame(): GameState {
 		pickupTimer: PICKUP_INTERVAL,
 		magnet: 0,
 		slow: 0,
+		upgrades: options.upgrades ?? NO_UPGRADES,
+		perks: [],
+		offerPerks: options.perks ?? false,
+		choice: null,
+		counters: { coins: 0, closeCalls: 0, powerUps: 0, dashes: 0 },
 	};
+}
+
+const stacks = (s: GameState, perk: PerkId) =>
+	s.perks.filter((p) => p === perk).length;
+
+// Upgrade levels and perks combined into the numbers the rules use.
+export const dashMax = (s: GameState) =>
+	dashCooldown(s.upgrades.dash) * 0.8 ** stacks(s, "quickDash");
+export const magnetRange = (s: GameState) =>
+	(220 + 10 * s.upgrades.magnet) * (1 + 0.5 * stacks(s, "bigMagnet"));
+const magnetTime = (s: GameState) =>
+	MAGNET_TIME + 0.5 * s.upgrades.magnet + 4 * stacks(s, "bigMagnet");
+const slowTime = (s: GameState) => SLOW_TIME + 0.4 * s.upgrades.slow;
+const safeTime = (s: GameState) => 1 + 0.15 * s.upgrades.shield;
+const playerSpeed = (s: GameState) =>
+	PLAYER_SPEED * (1 + 0.12 * stacks(s, "swift"));
+const powerUpChance = (s: GameState) =>
+	Math.min(0.6, POWER_UP_CHANCE * (1 + stacks(s, "lucky")));
+const hazardPace = (s: GameState) => 0.9 ** stacks(s, "heavyAir");
+
+export function choosePerk(s: GameState, perk: PerkId) {
+	if (!s.choice?.includes(perk)) return;
+	s.choice = null;
+	s.perks.push(perk);
+	if (perk === "guard") s.player.shield = true;
 }
 
 export const levelAt = (time: number) => 1 + Math.floor(time / LEVEL_TIME);
@@ -115,13 +184,14 @@ export const scoreOf = (s: GameState) => Math.floor(s.time * 10) + s.bonus;
 const clamp = (v: number, min: number, max: number) =>
 	Math.min(max, Math.max(min, v));
 
-function movePlayer(p: Player, input: Input, dt: number): boolean {
+function movePlayer(s: GameState, input: Input, dt: number): boolean {
+	const p = s.player;
 	p.invulnerable = Math.max(0, p.invulnerable - dt);
 	p.dashCooldown = Math.max(0, p.dashCooldown - dt);
 	const dashed = input.dash && p.dashCooldown === 0;
 	if (dashed) {
 		p.dashTime = DASH_TIME;
-		p.dashCooldown = DASH_COOLDOWN;
+		p.dashCooldown = dashMax(s);
 	}
 
 	const moveLen = Math.hypot(input.dx, input.dy);
@@ -130,7 +200,7 @@ function movePlayer(p: Player, input: Input, dt: number): boolean {
 		p.x += p.dir.x * DASH_SPEED * dt;
 		p.y += p.dir.y * DASH_SPEED * dt;
 	} else if (moveLen > 0) {
-		const k = (PLAYER_SPEED * dt) / moveLen;
+		const k = (playerSpeed(s) * dt) / moveLen;
 		p.x += input.dx * k;
 		p.y += input.dy * k;
 	}
@@ -154,7 +224,7 @@ function spawnPickup(s: GameState, rng: Rng): Pickup | null {
 		(k) => !isActive[k](s) && !s.pickups.some((p) => p.kind === k),
 	);
 	const powerUp =
-		rng() < POWER_UP_CHANCE
+		rng() < powerUpChance(s)
 			? options[Math.floor(rng() * options.length)]
 			: null;
 	const m = 40;
@@ -167,12 +237,12 @@ function spawnPickup(s: GameState, rng: Rng): Pickup | null {
 	};
 }
 
-function pullCoins(pickups: Pickup[], to: Circle, dt: number) {
+function pullCoins(pickups: Pickup[], to: Circle, range: number, dt: number) {
 	for (const p of pickups) {
 		const dx = to.x - p.x;
 		const dy = to.y - p.y;
 		const dist = Math.hypot(dx, dy);
-		if (p.kind !== "coin" || dist > MAGNET_RANGE || dist === 0) continue;
+		if (p.kind !== "coin" || dist > range || dist === 0) continue;
 		const step = Math.min(dist, MAGNET_PULL * dt);
 		p.x += (dx / dist) * step;
 		p.y += (dy / dist) * step;
@@ -181,23 +251,29 @@ function pullCoins(pickups: Pickup[], to: Circle, dt: number) {
 
 function collect(s: GameState, p: Pickup): GameEvent {
 	const event: GameEvent = { type: p.kind, x: p.x, y: p.y };
+	if (p.kind === "coin") s.counters.coins++;
+	else s.counters.powerUps++;
 	switch (p.kind) {
-		case "coin":
+		case "coin": {
 			s.combo = s.comboTimer > 0 ? Math.min(MAX_COMBO, s.combo + 1) : 1;
 			s.comboTimer = COMBO_WINDOW;
-			s.bonus += COIN_POINTS * s.combo;
+			const points = COIN_POINTS * s.combo * (1 + stacks(s, "goldRush"));
+			s.bonus += points;
 			event.combo = s.combo;
+			event.points = points;
 			break;
+		}
 		case "shield":
 			s.player.shield = true;
 			break;
 		case "magnet":
-			s.magnet = MAGNET_TIME;
+			s.magnet = magnetTime(s);
 			break;
 		case "slow":
-			s.slow = SLOW_TIME;
+			s.slow = slowTime(s);
 			break;
 		case "bomb":
+			s.bonus += 10 * s.upgrades.bomb * s.hazards.length;
 			s.hazards = [];
 			s.warnings = [];
 			break;
@@ -213,15 +289,21 @@ export function update(
 ): GameEvent[] {
 	const events: GameEvent[] = [];
 	const { player } = s;
+	if (s.choice) return events;
 
 	s.time += dt;
 	const level = levelAt(s.time);
 	if (level > s.level) {
 		s.level = level;
 		events.push({ type: "level", x: player.x, y: player.y });
+		if (s.offerPerks && level % CHOICE_EVERY === 0) {
+			s.choice = rollPerks(rng);
+			events.push({ type: "choice", x: player.x, y: player.y });
+		}
 	}
 
-	if (movePlayer(player, input, dt)) {
+	if (movePlayer(s, input, dt)) {
+		s.counters.dashes++;
 		events.push({ type: "dash", x: player.x, y: player.y });
 	}
 
@@ -247,14 +329,15 @@ export function update(
 		s.pickupTimer += PICKUP_INTERVAL;
 	}
 
-	for (const h of s.hazards) moveHazard(h, player, s.level, worldDt);
+	const hazardDt = worldDt * hazardPace(s);
+	for (const h of s.hazards) moveHazard(h, player, s.level, hazardDt);
 	const splitting = s.hazards.filter(isSplitting);
 	for (const h of splitting) events.push({ type: "split", x: h.x, y: h.y });
 	s.hazards = [...s.hazards.filter(isAlive), ...splitting.flatMap(split)];
 
 	s.comboTimer = Math.max(0, s.comboTimer - dt);
 	s.magnet = Math.max(0, s.magnet - dt);
-	if (s.magnet > 0) pullCoins(s.pickups, player, dt);
+	if (s.magnet > 0) pullCoins(s.pickups, player, magnetRange(s), dt);
 
 	s.pickups = s.pickups.filter((p) => {
 		p.ttl -= dt;
@@ -270,13 +353,16 @@ export function update(
 			if (h.grazed || !hits(player, h, NEAR_MISS_RANGE)) continue;
 			h.grazed = true;
 			s.bonus += NEAR_MISS_POINTS;
+			s.counters.closeCalls++;
 			events.push({ type: "close", x: player.x, y: player.y });
 		}
 		return events;
 	}
-	if (player.shield) {
-		player.shield = false;
-		player.invulnerable = INVULNERABLE_TIME;
+	const secondWind = s.perks.indexOf("secondWind");
+	if (player.shield || secondWind >= 0) {
+		if (player.shield) player.shield = false;
+		else s.perks.splice(secondWind, 1);
+		player.invulnerable = safeTime(s);
 		s.hazards = s.hazards.filter((h) => h !== hit);
 		events.push({ type: "block", x: player.x, y: player.y });
 	} else {

@@ -6,7 +6,7 @@ const rng = () => 0.5;
 describe("effects", () => {
 	it("bursts particles and score text on coin pickup, then clears", () => {
 		const fx = createEffects(false);
-		emit(fx, { type: "coin", x: 100, y: 100 }, rng);
+		emit(fx, { type: "coin", x: 100, y: 100, points: 50 }, rng);
 		expect(fx.particles).toHaveLength(10);
 		expect(fx.texts[0]?.text).toBe("+50");
 		stepEffects(fx, 1);

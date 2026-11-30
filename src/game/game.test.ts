@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+	choosePerk,
 	createGame,
 	DASH_COOLDOWN,
+	dashMax,
 	type GameEvent,
 	type Input,
 	levelAt,
@@ -221,6 +223,48 @@ describe("game", () => {
 			ttl: 5,
 		});
 		expect(types(update(s, idle, 0.01, rng))).toContain("hit");
+	});
+
+	it("pauses for perk cards every 3 levels and applies the pick", () => {
+		const s = createGame({ perks: true });
+		s.time = 2 * 15 - 0.01;
+		s.level = 2;
+		expect(types(update(s, idle, 0.02, rng))).toContain("choice");
+		const time = s.time;
+		update(s, idle, 1, rng);
+		expect(s.time).toBe(time);
+		expect(new Set(s.choice).size).toBe(3);
+		s.choice = ["guard", "swift", "lucky"];
+		choosePerk(s, "guard");
+		expect(s.choice).toBeNull();
+		expect(s.player.shield).toBe(true);
+	});
+
+	it("Second Wind survives one hit, then is used up", () => {
+		const s = createGame();
+		s.perks.push("secondWind");
+		const boulder = () =>
+			s.hazards.push({
+				kind: "boulder",
+				x: s.player.x,
+				y: s.player.y,
+				r: 18,
+				vx: 0,
+				vy: 0,
+				ttl: 5,
+			});
+		boulder();
+		expect(types(update(s, idle, 0.01, rng))).toContain("block");
+		s.player.invulnerable = 0;
+		boulder();
+		expect(types(update(s, idle, 0.01, rng))).toContain("hit");
+	});
+
+	it("dash upgrades shorten the cooldown", () => {
+		const s = createGame({
+			upgrades: { shield: 0, magnet: 0, slow: 0, bomb: 0, dash: 5 },
+		});
+		expect(dashMax(s)).toBeLessThan(DASH_COOLDOWN);
 	});
 });
 

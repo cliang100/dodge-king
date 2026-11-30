@@ -1,5 +1,5 @@
-import type { GameState, Pickup, Player, PowerUp, Warning } from "../game/game";
-import { DASH_COOLDOWN, MAGNET_RANGE, scoreOf } from "../game/game";
+import type { GameState, Pickup, PowerUp, Warning } from "../game/game";
+import { dashMax, magnetRange, scoreOf } from "../game/game";
 import type { Hazard } from "../game/hazards";
 import { type Circle, HEIGHT, WIDTH } from "../game/world";
 import { drawButtons } from "./buttons";
@@ -97,12 +97,11 @@ function drawShadow(ctx: CanvasRenderingContext2D, c: Circle) {
 	ctx.fill();
 }
 
-function drawPlayer(
-	ctx: CanvasRenderingContext2D,
-	p: Player,
-	time: number,
-	magnet: boolean,
-) {
+function drawPlayer(ctx: CanvasRenderingContext2D, s: GameState) {
+	const { player: p, time } = s;
+	const magnet = s.magnet > 0;
+	const max = dashMax(s);
+	const range = magnetRange(s);
 	if (p.invulnerable > 0 && Math.floor(time * 20) % 2 === 0) return;
 	const sprite = p.moving
 		? frame(sprites.kingWalk, time * 8)
@@ -126,7 +125,7 @@ function drawPlayer(
 		ctx.fillRect(
 			p.x - w / 2,
 			p.y + p.r + 10,
-			w * (1 - p.dashCooldown / DASH_COOLDOWN),
+			w * (1 - p.dashCooldown / max),
 			4,
 		);
 	}
@@ -134,7 +133,7 @@ function drawPlayer(
 		ctx.strokeStyle = COLORS.magnet;
 		ctx.lineWidth = 1;
 		ctx.globalAlpha = 0.25;
-		circle(ctx, p.x, p.y, MAGNET_RANGE);
+		circle(ctx, p.x, p.y, range);
 		ctx.stroke();
 		ctx.globalAlpha = 1;
 	}
@@ -332,7 +331,7 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 	if (alive) drawShadow(ctx, game.player);
 	for (const p of game.pickups) drawPickup(ctx, p, game.time);
 	for (const h of game.hazards) drawHazard(ctx, h);
-	if (alive) drawPlayer(ctx, game.player, game.time, game.magnet > 0);
+	if (alive) drawPlayer(ctx, game);
 	for (const w of game.warnings) drawWarning(ctx, w);
 	drawEffects(ctx, v.fx);
 	ctx.restore();

@@ -40,6 +40,7 @@ const sounds: Record<GameEvent["type"] | "start", (combo: number) => void> = {
 	close: () => tone(1500, 0.05, "triangle", 1800),
 	block: () => tone(220, 0.25, "sawtooth", 110),
 	hit: () => tone(300, 0.7, "sawtooth", 40),
+	choice: () => tone(660, 0.3, "triangle", 1320),
 	level: () => {
 		for (const [i, f] of [523, 659, 784].entries())
 			tone(f, 0.12, "square", f, i * 0.1);
