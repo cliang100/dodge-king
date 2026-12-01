@@ -13,7 +13,8 @@ let engine: AudioEngine | null = null;
 let muted = load(MUTE_KEY) === "1";
 
 function applyVolume() {
-	if (engine) engine.master.gain.value = muted ? 0 : 1;
+	// Music has its own toggle, so mute only silences sound effects.
+	if (engine) engine.sfx.gain.value = muted ? 0 : 1;
 }
 
 // Browsers only allow audio after a user gesture, so this is called from input handlers.

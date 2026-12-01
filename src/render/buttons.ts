@@ -7,6 +7,8 @@ export interface ButtonState {
 	screen: Screen;
 	muted: boolean;
 	music: boolean;
+	/** Versus can't pause, so it hides the button. */
+	canPause: boolean;
 }
 
 // Large because the canvas shrinks to roughly half size on phones.
@@ -21,15 +23,23 @@ const buttons = IDS.map((id, i) => ({
 	y: HEIGHT - MARGIN - SIZE,
 }));
 
-const visible = (screen: Screen) =>
+const visible = ({
+	screen,
+	canPause,
+}: Pick<ButtonState, "screen" | "canPause">) =>
 	buttons.filter(({ id }) => {
-		if (id === "pause") return screen === "playing" || screen === "paused";
-		if (id === "scores") return screen === "title" || screen === "over";
+		if (id === "pause")
+			return canPause && (screen === "playing" || screen === "paused");
+		if (id === "scores") return screen === "menu" || screen === "over";
 		return true;
 	});
 
-export const buttonAt = (screen: Screen, x: number, y: number) =>
-	visible(screen).find(
+export const buttonAt = (
+	s: Pick<ButtonState, "screen" | "canPause">,
+	x: number,
+	y: number,
+) =>
+	visible(s).find(
 		(b) => x >= b.x && x <= b.x + SIZE && y >= b.y && y <= b.y + SIZE,
 	)?.id ?? null;
 
@@ -90,7 +100,7 @@ function drawIcon(ctx: CanvasRenderingContext2D, id: ButtonId, s: ButtonState) {
 export function drawButtons(ctx: CanvasRenderingContext2D, s: ButtonState) {
 	ctx.lineWidth = 3;
 	ctx.lineCap = "round";
-	for (const b of visible(s.screen)) {
+	for (const b of visible(s)) {
 		ctx.fillStyle = "rgba(10, 9, 18, 0.45)";
 		ctx.beginPath();
 		ctx.roundRect(b.x, b.y, SIZE, SIZE, 12);

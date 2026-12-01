@@ -11,10 +11,19 @@ body {
 	overflow: hidden;
 }
 
-canvas {
-	display: block;
+#stage {
+	position: relative;
 	width: min(100vw, calc(100dvh * 4 / 3));
 	aspect-ratio: 4 / 3;
+	container-type: size;
+	font-family: ui-monospace, Menlo, Consolas, monospace;
+	color: #f5f5f5;
+}
+
+canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
 	touch-action: none;
 }
 
@@ -134,4 +143,498 @@ dialog button {
 #scores b {
 	float: right;
 	color: #ffd23f;
+}
+
+/* Menus over the canvas. Sizes use cqw so they scale with the game. */
+#ui {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	padding: 2cqw;
+	font-size: max(12px, 2cqw);
+	pointer-events: none;
+}
+
+#ui[hidden] {
+	display: none;
+}
+
+.panel {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: 1.2cqw;
+	min-width: min(42cqw, 100%);
+	max-width: min(62cqw, 100%);
+	max-height: 100%;
+	padding: 2.2cqw 3cqw;
+	/* Still scrolls by wheel, touch and keyboard; the bar just looked clunky in the frame. */
+	overflow-y: auto;
+	scrollbar-width: none;
+	border: 2px solid #ffb627;
+	border-radius: 1.6cqw;
+	background: rgb(27 19 48 / 0.94);
+	text-align: center;
+	pointer-events: auto;
+}
+
+.panel.wide {
+	width: min(86cqw, 100%);
+	max-width: 100%;
+}
+
+.panel h2 {
+	margin: 0;
+	color: #ffb627;
+	font-size: 1.6em;
+}
+
+.panel h3 {
+	margin: 0.6em 0 0;
+	color: #ffb627;
+	font-size: 1.05em;
+	text-align: left;
+}
+
+.panel p {
+	margin: 0;
+}
+
+.panel button,
+.panel input {
+	min-height: 44px;
+	padding: 0.5em 1em;
+	border: 0;
+	border-radius: 0.6em;
+	font: inherit;
+}
+
+.panel button {
+	background: #ffb627;
+	color: #1b1330;
+	font-weight: bold;
+	cursor: pointer;
+	transition: transform 80ms;
+}
+
+.panel button:focus-visible,
+.panel button:focus {
+	outline: 3px solid #f5f5f5;
+	outline-offset: 2px;
+	transform: scale(1.04);
+}
+
+.panel button:disabled {
+	background: #4a4458;
+	color: #9a96b0;
+	cursor: default;
+	transform: none;
+}
+
+.panel button.secondary,
+.panel button.small {
+	background: #3a3350;
+	color: #f5f5f5;
+}
+
+.panel button.small {
+	min-height: 40px;
+	font-size: 0.85em;
+}
+
+/* Below the title drawn on the canvas, above the corner buttons. */
+.menu {
+	align-self: start;
+	margin-top: 15cqw;
+	max-height: calc(100cqh - 27cqw);
+}
+
+.menu-list {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 1cqw;
+}
+
+.menu-list button:first-child {
+	grid-column: 1 / -1;
+	font-size: 1.3em;
+}
+
+.menu-footer,
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 1cqw;
+}
+
+.row > button {
+	flex: 1;
+}
+
+.gold {
+	color: #ffd23f;
+	font-weight: bold;
+}
+
+.badge {
+	display: inline-block;
+	min-width: 1.4em;
+	padding: 0 0.3em;
+	border-radius: 1em;
+	background: #e0405a;
+	color: #fff;
+	font-size: 0.8em;
+}
+
+.dim {
+	color: #9a96b0;
+	font-size: 0.85em;
+}
+
+.highlight {
+	color: #ffd23f;
+}
+
+.cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(22cqw, 100%), 1fr));
+	gap: 1.5cqw;
+}
+
+.panel button.card {
+	min-height: 18cqw;
+	padding: 1em;
+}
+
+.card > span {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5em;
+}
+
+.card strong {
+	font-size: 1.2em;
+}
+
+.card-text {
+	font-weight: normal;
+}
+
+/* Cards deal in one after another so the pick feels like an event, not a menu. */
+.choice .card {
+	animation: deal 0.35s ease-out backwards;
+}
+
+.choice .card:nth-child(2) {
+	animation-delay: 0.1s;
+}
+
+.choice .card:nth-child(3) {
+	animation-delay: 0.2s;
+}
+
+@keyframes deal {
+	from {
+		opacity: 0;
+		transform: translateY(2em) rotate(-6deg) scale(0.85);
+	}
+}
+
+kbd {
+	align-self: center;
+	padding: 0 0.4em;
+	border-radius: 0.3em;
+	background: #1b1330;
+	color: #ffb627;
+	font: inherit;
+}
+
+.toast {
+	position: absolute;
+	top: 12%;
+	left: 50%;
+	padding: 0.5em 1em;
+	border-radius: 0.6em;
+	background: rgb(27 19 48 / 0.94);
+	color: #ffd23f;
+	font-size: max(12px, 2cqw);
+	font-weight: bold;
+	translate: -50% 0;
+	animation: toast 2.6s forwards;
+	pointer-events: none;
+}
+
+@keyframes toast {
+	0% {
+		opacity: 0;
+		translate: -50% 1em;
+	}
+	10%,
+	80% {
+		opacity: 1;
+		translate: -50% 0;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+
+.icon {
+	width: 1.4em;
+	flex: none;
+	image-rendering: pixelated;
+	vertical-align: middle;
+}
+
+.list-row > .icon {
+	width: 2.2em;
+}
+
+.item-label {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4em;
+}
+
+.level-bar {
+	display: flex;
+	gap: 2px;
+	margin: 0.15em 0;
+}
+
+.level-bar > span {
+	flex: 1;
+	height: 0.45em;
+	border-radius: 2px;
+	background: rgb(245 245 245 / 0.15);
+}
+
+.level-bar > .on {
+	background: #ffb627;
+}
+
+.level-bar > .super {
+	background: #4cc9f0;
+	box-shadow: 0 0 6px #4cc9f0;
+}
+
+.next-super {
+	color: #4cc9f0;
+}
+
+.list-row.bought {
+	animation: bought 0.6s ease-out;
+}
+
+.list-row.bought .level-bar > .on:last-of-type,
+.list-row.bought .level-bar > .on:has(+ :not(.on)) {
+	animation: pop 0.6s ease-out;
+}
+
+@keyframes bought {
+	0% {
+		background: rgb(255 182 39 / 0.45);
+	}
+	100% {
+		background: transparent;
+	}
+}
+
+@keyframes pop {
+	0%,
+	30% {
+		background: #fff;
+		scale: 1 2;
+	}
+	100% {
+		scale: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.toast,
+	.choice .card,
+	.list-row.bought,
+	.list-row.bought .level-bar > span {
+		animation: none;
+	}
+	.panel button {
+		transition: none;
+	}
+}
+
+.list-row {
+	display: flex;
+	align-items: center;
+	gap: 1.5cqw;
+	padding: 0.6em 0;
+	border-top: 1px solid rgb(245 245 245 / 0.12);
+	text-align: left;
+}
+
+.list-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 0.2em;
+}
+
+.list-row > button {
+	min-width: 9em;
+}
+
+/* Boss cutscene: a dialog box along the bottom so the boss stays visible above it. */
+.panel.intro {
+	align-self: end;
+	width: min(70cqw, 100%);
+	max-width: none;
+	text-align: left;
+}
+
+.intro-name {
+	margin: 0;
+	color: #e0405a;
+}
+
+.panel .intro-text {
+	min-height: 2.6em;
+	margin: 0;
+	font-size: 1.15em;
+}
+
+.panel.intro .row {
+	justify-content: flex-end;
+}
+
+.panel.intro .row > button {
+	flex: none;
+	min-width: 7em;
+}
+
+progress {
+	width: 100%;
+	height: 0.6em;
+	accent-color: #ffb627;
+}
+
+.skins {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(17cqw, 100%), 1fr));
+	gap: 1cqw;
+}
+
+.panel button.skin {
+	padding: 0.6em;
+	background: #3a3350;
+	color: #f5f5f5;
+}
+
+.panel button.skin.selected {
+	background: #ffb627;
+	color: #1b1330;
+}
+
+.skin > span {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.3em;
+}
+
+.skin .dim {
+	font-weight: normal;
+}
+
+.skin.selected .dim {
+	color: #4a2410;
+}
+
+.skin-img {
+	width: 4em;
+	image-rendering: pixelated;
+}
+
+.panel button.skin:disabled .skin-img {
+	filter: brightness(0) opacity(0.5);
+}
+
+.streak {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	gap: 0.4em;
+}
+
+.streak span {
+	display: flex;
+	flex-direction: column;
+	padding: 0.4em 0;
+	border-radius: 0.4em;
+	background: #3a3350;
+	color: #9a96b0;
+	font-size: 0.85em;
+}
+
+.streak span.got {
+	background: #ffb627;
+	color: #1b1330;
+}
+
+.big {
+	font-size: 1.6em;
+}
+
+.players {
+	margin: 0;
+	padding-left: 1.6em;
+	line-height: 1.7;
+	text-align: left;
+}
+
+.panel input.code {
+	flex: 0 0 6em;
+	text-align: center;
+	text-transform: uppercase;
+}
+
+.panel textarea {
+	padding: 0.5em;
+	border: 0;
+	border-radius: 0.6em;
+	font: inherit;
+	resize: vertical;
+}
+
+.stars {
+	display: flex;
+	justify-content: center;
+	gap: 0.4em;
+}
+
+.panel button.star {
+	padding: 0 0.4em;
+	background: #3a3350;
+	color: #9a96b0;
+	font-size: 1.6em;
+}
+
+.panel button.star.on {
+	color: #ffd23f;
+}
+
+/* Phones held upright: the canvas is a short band, so menus use the space below its title. */
+@media (orientation: portrait) {
+	#ui {
+		position: fixed;
+		top: calc(50dvh - 37.5vw + 17vw);
+		place-items: start center;
+		font-size: max(14px, 3.6cqw);
+	}
+
+	.menu {
+		margin-top: 0;
+		max-height: 100%;
+	}
 }

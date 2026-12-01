@@ -24,7 +24,10 @@ const PALETTE: Record<string, string> = {
 
 export type Sprite = HTMLCanvasElement;
 
-function build(rows: string[]): Sprite {
+export function build(
+	rows: string[],
+	overrides: Record<string, string> = {},
+): Sprite {
 	const canvas = document.createElement("canvas");
 	canvas.width = rows[0]?.length ?? 0;
 	canvas.height = rows.length;
@@ -32,7 +35,7 @@ function build(rows: string[]): Sprite {
 	if (!ctx) return canvas;
 	for (const [y, row] of rows.entries()) {
 		for (const [x, ch] of [...row].entries()) {
-			const color = PALETTE[ch];
+			const color = overrides[ch] ?? PALETTE[ch];
 			if (!color) continue;
 			ctx.fillStyle = color;
 			ctx.fillRect(x, y, 1, 1);
@@ -58,16 +61,31 @@ const kingBody = [
 	"...RRRRRRRRRR...",
 ];
 
-export const kingIdle = build([
-	...kingBody,
-	"....bb....bb....",
-	"....bb....bb....",
-]);
+export interface KingSprites {
+	idle: Sprite;
+	walk: Sprite[];
+}
 
-export const kingWalk = [
-	build([...kingBody, "....bb....bb....", "..........bb...."]),
-	build([...kingBody, "....bb....bb....", "....bb.........."]),
-];
+const kings = new Map<string, KingSprites>();
+
+/** The king in a skin's colors, built once per skin. */
+export function king(id: string, colors: Record<string, string>): KingSprites {
+	let sprites = kings.get(id);
+	if (!sprites) {
+		sprites = {
+			idle: build(
+				[...kingBody, "....bb....bb....", "....bb....bb...."],
+				colors,
+			),
+			walk: [
+				build([...kingBody, "....bb....bb....", "..........bb...."], colors),
+				build([...kingBody, "....bb....bb....", "....bb.........."], colors),
+			],
+		};
+		kings.set(id, sprites);
+	}
+	return sprites;
+}
 
 export const bat = [
 	build([
@@ -197,6 +215,17 @@ export const hourglass = build([
 	"nnnnnnnnnn",
 ]);
 
+export const chest = build([
+	"..nnnnnnnn..",
+	".nbbbbbbbbn.",
+	"nbbbbbbbbbbn",
+	"nnnnnyynnnnn",
+	"nbbbbyybbbbn",
+	"nbbbbbbbbbbn",
+	"nbbbbbbbbbbn",
+	"nnnnnnnnnnnn",
+]);
+
 export const bomb = build([
 	"......yf..",
 	".....n....",
@@ -226,3 +255,65 @@ export function drawSprite(
 	ctx.drawImage(sprite, -w / 2, -h / 2, w, h);
 	ctx.restore();
 }
+
+export const orb = build([
+	"....w....",
+	"...wCC...",
+	"..wCCCc..",
+	".wCCCCCc.",
+	"wCCCCCCcc",
+	".cCCCCcc.",
+	"..cCCcc..",
+	"...ccc...",
+	"....c....",
+]);
+
+export const golem = build([
+	"......gggggggg......",
+	"....ggGGGGGGGGgg....",
+	"...gGGGGGGGGGGGGg...",
+	"..gGGGhGGGGGGGGGGg..",
+	"..gGGoooGGGGoooGGg..",
+	"..gGGoyoGGGGoyoGGg..",
+	"..gGGGGGGGGGGGGGGg..",
+	"...gGGGkkkkkkGGGg...",
+	"gggggGGGGGGGGGGggggg",
+	"gGGGgGGGGdGGGGGgGGGg",
+	"gGGGgGGGddGGGGGgGGGg",
+	"gGGGgGGGGGGGGhGgGGGg",
+	"gGGg.gGGGGGGGGg.gGGg",
+	"gGGg.gGGGGGGGGg.gGGg",
+	".gg..gGGGgGGGGg..gg.",
+	".....gGGg..gGGg.....",
+	"....gGGGg..gGGGg....",
+	"....ggggg..ggggg....",
+]);
+
+export const batQueen = [
+	build([
+		"......y.y.y.......",
+		"......yyyyy.......",
+		"P.....PpppP.....P.",
+		"PP...PppppppP..PP.",
+		"PpP..PpwppwpP.PpP.",
+		"PppPPPppppppPPPppP",
+		"PpppppppffppppppP.",
+		".PPpppppppppppPP..",
+		"...PPpppppppPP....",
+		".....PppppppP.....",
+		"......PP..PP......",
+	]),
+	build([
+		"......y.y.y.......",
+		"......yyyyy.......",
+		"......PpppP.......",
+		".....PppppppP.....",
+		"...PPPpwppwpPPP...",
+		".PPppPppppppPppPP.",
+		"PpppppppffppppppP.",
+		"PpPpppppppppppPpP.",
+		"P..PPpppppppPP..P.",
+		".....PppppppP.....",
+		"......PP..PP......",
+	]),
+];

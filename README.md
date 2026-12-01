@@ -2,16 +2,36 @@
 
 A small browser arcade game. You're a king stuck in an arena: dodge whatever flies in, grab coins, and survive as long as you can. It gets faster every 15 seconds and new hazards show up as you level.
 
+## Modes
+
+- **Survival**: endless. New hazards keep arriving (meteors from level 7, walls with one gap from level 9). Every 3 levels the game pauses and you pick one of three run-only powers (faster feet, a shield now, double coins, a second life...).
+- **Campaign**: a 6-floor roguelike dungeon. Each floor is a few connected rooms; fight rooms lock their doors until you survive or collect enough coins. Find the loot room's chest, risk a harder side room for more gold, and take the stairs in the exit room to pick a power and go deeper. The Stone Golem (floor 3) and the Bat Queen (floor 6) guard the stairs, have intro cutscenes and their own music, and can only be hurt by grabbing the blue crystals that appear.
+- **Versus**: up to 4 players start together on the same seed; whoever survives longest wins. Your opponent's arena plays in the corner, and once you're out you spectate. Quick match, or a private room with a 4-letter code. Upgrades are off in versus.
+
+## Progression
+
+Every run pays gold: 1 per second survived, 2 per coin, plus bonuses for first-time survival milestones, gold found in the dungeon and versus placements.
+
+- **Upgrades** (main menu): permanent boosts to the shield, magnet, hourglass, bomb and dash, 10 levels each. Each level costs about 1.7x the last, so maxing everything takes a long time. Level 10 adds a super effect (a 2-hit shield, a dash that passes through hazards, and so on).
+- **Skins**: unlocked by reaching survival levels, surviving 3 minutes, beating each boss, winning a versus match, and a 7-day login streak.
+- **Daily quests**: three per day, the same for everyone, reset at midnight.
+- **Login rewards**: a 7-day streak from 50 to 500 gold; missing a day starts it over.
+- **Invite friends**: share your link; you get 200 gold per friend who finishes a run (up to 10), and they get 100.
+- **Rate the game**: a star rating and an optional note, stored for the developer; it pays 100 gold once whatever the rating.
+- **Shop**: gold packs are listed, but buying is switched off until there are player accounts and a payment provider (see below).
+
 ## Controls
 
-| Action         | Keyboard          | Touch                 |
-| -------------- | ----------------- | --------------------- |
-| Move           | WASD / arrow keys | Joystick              |
-| Dash           | Shift or Space    | Dash button           |
-| Start / resume | Enter             | Tap                   |
-| Pause          | Esc or P          | Pause button          |
-| Sound / music  | M / N             | Buttons, bottom right |
-| Leaderboard    | L                 | Button, bottom right  |
+| Action                  | Keyboard                           | Touch                 |
+| ----------------------- | ---------------------------------- | --------------------- |
+| Move                    | WASD / arrow keys                  | Joystick              |
+| Dash                    | Shift or Space                     | Dash button           |
+| Menus                   | Arrows/WASD, Enter, Esc to go back | Tap                   |
+| Pick a power            | 1 / 2 / 3                          | Tap a card            |
+| Pause                   | Esc or P (not in versus)           | Pause button          |
+| Switch spectated player | Tab                                | Tap the corner view   |
+| Sound / music           | M / N                              | Buttons, bottom right |
+| Leaderboard             | L                                  | Button, bottom right  |
 
 The joystick and dash button only show up on touch devices.
 
@@ -35,9 +55,18 @@ A red marker flashes at the edge before anything enters.
 
 Narrowly missing a hazard gives a small bonus too.
 
-## Leaderboard
+## Online features
 
-The top 10 scores are shared online, one entry per name. They're stored with Netlify Blobs through a small function, so the leaderboard only works on the deployed site or with `netlify dev`.
+The leaderboard, versus rooms, invites and feedback run as Netlify Functions (`netlify/functions/`) backed by Netlify Blobs, so they only work on the deployed site or with `netlify dev`. Deploy previews use separate stores from production. Feedback can be read in the Netlify UI under Blobs, store `feedback`.
+
+**Accounts** (name and password) save the profile on the server, and only signed-in players can post to the leaderboard, under their account name. Passwords are hashed with PBKDF2 (600k rounds); sessions are signed tokens that last 90 days; 5 wrong passwords lock an account for 5 minutes. Accounts need a `SESSION_SECRET` environment variable in Netlify (Site configuration > Environment variables), a long random string such as the output of `openssl rand -base64 32`. Without it, sign-in replies "Accounts aren't set up". Changing it signs everyone out.
+
+Versus syncs by polling (each player posts a small snapshot every 0.4 s). That's fine for a handful of matches at once; a WebSocket server is the upgrade if it gets busy.
+
+## Not done yet
+
+- **Real-money purchases.** Progress (gold, upgrades) is saved in the browser's localStorage, so anyone can edit it. Selling gold needs player accounts with a server-side wallet first, then a payment provider (Stripe on the web, Apple/Google in-app purchases in store apps).
+- **Referral abuse.** Anyone can report made-up player ids, so referral rewards are capped at 10 per player. Tie them to accounts once there's a login.
 
 ## Running locally
 
@@ -48,6 +77,8 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
+In dev, URL shortcuts jump straight to content: `?boss=golem` or `?boss=bat` (walk right for the intro and boss music), `?floor=1` to `?floor=6`, `?level=9` (survival), `?gold=100000`. They aren't in production builds.
+
 | Script             | What it does                                           |
 | ------------------ | ------------------------------------------------------ |
 | `npm run build`    | Type-check and build to `dist/`                        |
@@ -57,7 +88,7 @@ npm run dev        # http://localhost:5173
 
 ## How it's built
 
-TypeScript, Vite, and the Canvas 2D API, with no game engine. Sprites are pixel art defined as strings in code, and all sound and music are generated with the Web Audio API, so there are no asset files.
+TypeScript, Vite, and the Canvas 2D API, with no game engine. Gameplay is drawn on the canvas; menus are HTML laid over it (`src/ui/`). Sprites are pixel art defined as strings in code, and all sound and music are generated with the Web Audio API, so there are no asset files.
 
 - `src/game/`: game rules (movement, hazards, pickups, scoring). Pure logic, unit tested.
 - `src/render/`: drawing, sprites, particles, and on-screen buttons

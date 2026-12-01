@@ -1,19 +1,45 @@
-import type { GameState, Pickup, Player, PowerUp, Warning } from "../game/game";
-import { DASH_COOLDOWN, MAGNET_RANGE, scoreOf } from "../game/game";
-import type { Hazard } from "../game/hazards";
+import type { Boss } from "../game/boss";
+import {
+	type Dir,
+	DOOR_HALF,
+	goalText,
+	isLocked,
+	STAIRS,
+	WALL,
+} from "../game/dungeon";
+import type { GameState, Pickup, PowerUp, Warning } from "../game/game";
+import {
+	dashMax,
+	goalProgress,
+	magnetRange,
+	scoreOf,
+	squireAt,
+	WARNING_TIME,
+} from "../game/game";
+import { type Hazard, WALL_GAP } from "../game/hazards";
+import { perkSummary } from "../game/perks";
 import { type Circle, HEIGHT, WIDTH } from "../game/world";
 import { drawButtons } from "./buttons";
-import { BANNER_TIME, type Effects, FLASH_TIME } from "./effects";
+import { BANNER_TIME, type Effects, FADE_TIME, FLASH_TIME } from "./effects";
 import * as sprites from "./sprites";
 import { drawSprite } from "./sprites";
 
-export type Screen = "title" | "playing" | "paused" | "dying" | "over";
+export type Screen =
+	| "menu"
+	| "lobby"
+	| "playing"
+	| "paused"
+	| "intro"
+	| "dying"
+	| "spectate"
+	| "over";
 
 export interface View {
 	screen: Screen;
 	game: GameState;
 	best: number;
-	newBest: boolean;
+	skin: sprites.KingSprites;
+	canPause: boolean;
 	muted: boolean;
 	music: boolean;
 	touch: boolean;
@@ -33,6 +59,11 @@ const COLORS = {
 	magnet: "#ff6b6b",
 	slowTint: "rgba(76, 201, 240, 0.12)",
 	laser: "rgba(255, 77, 109, 0.55)",
+	meteor: "#ff7b25",
+	wall: "#6b6385",
+	wallEdge: "#9a93b5",
+	doorway: "#0d0a16",
+	riskTint: "rgba(255, 77, 109, 0.1)",
 	outline: "rgba(10, 9, 18, 0.75)",
 };
 
@@ -99,14 +130,15 @@ function drawShadow(ctx: CanvasRenderingContext2D, c: Circle) {
 
 function drawPlayer(
 	ctx: CanvasRenderingContext2D,
-	p: Player,
-	time: number,
-	magnet: boolean,
+	s: GameState,
+	skin: sprites.KingSprites,
 ) {
+	const { player: p, time } = s;
+	const magnet = s.magnet > 0;
+	const max = dashMax(s);
+	const range = magnetRange(s);
 	if (p.invulnerable > 0 && Math.floor(time * 20) % 2 === 0) return;
-	const sprite = p.moving
-		? frame(sprites.kingWalk, time * 8)
-		: sprites.kingIdle;
+	const sprite = p.moving ? frame(skin.walk, time * 8) : skin.idle;
 	const bob = p.moving ? Math.abs(Math.sin(time * 16)) * 2 : Math.sin(time * 3);
 	if (p.dashTime > 0) {
 		for (let i = 3; i > 0; i--) {
@@ -126,7 +158,7 @@ function drawPlayer(
 		ctx.fillRect(
 			p.x - w / 2,
 			p.y + p.r + 10,
-			w * (1 - p.dashCooldown / DASH_COOLDOWN),
+			w * (1 - p.dashCooldown / max),
 			4,
 		);
 	}
@@ -134,16 +166,19 @@ function drawPlayer(
 		ctx.strokeStyle = COLORS.magnet;
 		ctx.lineWidth = 1;
 		ctx.globalAlpha = 0.25;
-		circle(ctx, p.x, p.y, MAGNET_RANGE);
+		circle(ctx, p.x, p.y, range);
 		ctx.stroke();
 		ctx.globalAlpha = 1;
 	}
-	if (p.shield) {
+	if (p.shield > 0) {
 		ctx.strokeStyle = COLORS.shield;
 		ctx.lineWidth = 2;
 		ctx.globalAlpha = 0.6 + Math.sin(time * 6) * 0.3;
-		circle(ctx, p.x, p.y, p.r + 10);
-		ctx.stroke();
+		// One ring per hit the shield can still block.
+		for (let i = 0; i < p.shield; i++) {
+			circle(ctx, p.x, p.y, p.r + 10 + i * 6);
+			ctx.stroke();
+		}
 		ctx.globalAlpha = 1;
 	}
 }
@@ -166,12 +201,46 @@ function drawHazard(ctx: CanvasRenderingContext2D, h: Hazard) {
 			drawSprite(ctx, sprites.splitter, h.x, h.y, 3.25 * pulse, angle);
 			break;
 		}
+		case "meteor":
+			ctx.globalAlpha = Math.min(1, h.ttl * 6);
+			ctx.fillStyle = COLORS.meteor;
+			circle(ctx, h.x, h.y, h.r);
+			ctx.fill();
+			ctx.fillStyle = COLORS.coin;
+			circle(ctx, h.x, h.y, h.r * 0.55);
+			ctx.fill();
+			ctx.globalAlpha = 1;
+			break;
+		case "wall":
+			drawWall(ctx, h);
+			break;
 		case "laser":
 			ctx.globalAlpha = Math.min(1, h.ttl * 8);
 			laserLine(ctx, h, h.r * 2 + 6, COLORS.laser);
 			laserLine(ctx, h, 4 + Math.random() * 3, COLORS.text);
 			ctx.globalAlpha = 1;
 			break;
+	}
+}
+
+const WALL_STEP = 20;
+
+/** A row of spikes across the arena, skipping the gap around h's position along it. */
+function drawWall(ctx: CanvasRenderingContext2D, h: Hazard) {
+	const span = h.vertical ? HEIGHT : WIDTH;
+	const gapAt = h.vertical ? h.y : h.x;
+	const angle = h.vertical
+		? h.vx > 0
+			? 0
+			: Math.PI
+		: h.vy > 0
+			? Math.PI / 2
+			: -Math.PI / 2;
+	for (let t = WALL_STEP / 2; t < span; t += WALL_STEP) {
+		if (Math.abs(t - gapAt) < WALL_GAP) continue;
+		const x = h.vertical ? h.x : t;
+		const y = h.vertical ? t : h.y;
+		drawSprite(ctx, sprites.arrow, x, y, 2, angle);
 	}
 }
 
@@ -191,6 +260,19 @@ function drawWarning(ctx: CanvasRenderingContext2D, w: Warning) {
 		ctx.globalAlpha = 0.35;
 		laserLine(ctx, w.hazard, 2, COLORS.warning);
 		ctx.globalAlpha = 1;
+	}
+	if (w.hazard.kind === "meteor") {
+		// A shrinking ring shows where it lands.
+		const h = w.hazard;
+		ctx.strokeStyle = COLORS.warning;
+		ctx.lineWidth = 3;
+		ctx.globalAlpha = 0.8;
+		circle(ctx, h.x, h.y, h.r);
+		ctx.stroke();
+		circle(ctx, h.x, h.y, h.r * (w.delay / WARNING_TIME));
+		ctx.stroke();
+		ctx.globalAlpha = 1;
+		return;
 	}
 	if (Math.floor(w.delay * 10) % 2 === 0) return;
 	const m = 18;
@@ -223,7 +305,11 @@ function drawPickup(ctx: CanvasRenderingContext2D, p: Pickup, time: number) {
 	const sprite =
 		p.kind === "coin"
 			? frame(sprites.coin, p.ttl * 8)
-			: POWER_UP_SPRITES[p.kind];
+			: p.kind === "orb"
+				? sprites.orb
+				: p.kind === "chest"
+					? sprites.chest
+					: POWER_UP_SPRITES[p.kind];
 	drawSprite(ctx, sprite, p.x, p.y + bob, 2.5);
 }
 
@@ -242,7 +328,7 @@ function drawEffects(ctx: CanvasRenderingContext2D, fx: Effects) {
 	ctx.globalAlpha = 1;
 }
 
-function text(
+export function text(
 	ctx: CanvasRenderingContext2D,
 	value: string,
 	x: number,
@@ -259,31 +345,36 @@ function text(
 	ctx.fillText(value, x, y);
 }
 
-function drawBanner(ctx: CanvasRenderingContext2D, level: number, t: number) {
+function drawBanner(ctx: CanvasRenderingContext2D, label: string, t: number) {
 	const elapsed = BANNER_TIME - t;
 	const pop = Math.min(1, elapsed * 6);
 	ctx.globalAlpha = Math.min(1, t * 2);
 	ctx.textAlign = "center";
 	ctx.textBaseline = "middle";
-	text(
-		ctx,
-		`LEVEL ${level}`,
-		WIDTH / 2,
-		HEIGHT / 3,
-		40 + 24 * pop,
-		COLORS.crown,
-	);
+	text(ctx, label, WIDTH / 2, HEIGHT / 3, 40 + 24 * pop, COLORS.crown);
 	ctx.globalAlpha = 1;
 }
 
 function drawHud(ctx: CanvasRenderingContext2D, v: View) {
 	ctx.textBaseline = "top";
+	const d = v.game.dungeon;
 	ctx.textAlign = "left";
-	text(ctx, `Score ${scoreOf(v.game)}`, 16, 14, 20);
+	// Score only matters for survival records; the dungeon shows gold instead.
+	if (!d) text(ctx, `Score ${scoreOf(v.game)}`, 16, 14, 20);
 	ctx.textAlign = "center";
-	text(ctx, `Level ${v.game.level}`, WIDTH / 2, 14, 20);
+	text(
+		ctx,
+		d ? `Floor ${d.floor.depth}` : `Level ${v.game.level}`,
+		WIDTH / 2,
+		14,
+		20,
+	);
 	ctx.textAlign = "right";
-	text(ctx, `Best ${v.best}`, WIDTH - 16, 14, 20);
+	if (d) {
+		if (isLocked(d.room)) drawGoal(ctx, v.game);
+		else text(ctx, `${d.found} gold found`, WIDTH - 16, 14, 18, COLORS.coin);
+		drawMinimap(ctx, v.game);
+	} else text(ctx, `Best ${v.best}`, WIDTH - 16, 14, 20);
 
 	const timers: [string, number, string][] = [
 		["MAGNET", v.game.magnet, COLORS.magnet],
@@ -300,39 +391,180 @@ function drawHud(ctx: CanvasRenderingContext2D, v: View) {
 		text(ctx, `${label} ${Math.ceil(remaining)}`, 16, y, 14, color);
 		y += 20;
 	}
+	if (v.game.perks.length > 0) {
+		ctx.textBaseline = "bottom";
+		text(ctx, perkSummary(v.game.perks), 16, HEIGHT - 12, 13, COLORS.dim);
+	}
 }
 
-function drawOverlay(
+function bar(
 	ctx: CanvasRenderingContext2D,
-	lines: [string, number, string?][],
-	offset = 0,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	fill: number,
+	color: string,
 ) {
+	ctx.fillStyle = COLORS.outline;
+	ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+	ctx.fillStyle = color;
+	ctx.fillRect(x, y, w * fill, h);
+}
+
+function drawGoal(ctx: CanvasRenderingContext2D, s: GameState) {
+	const d = s.dungeon;
+	const goal = d?.room.goal;
+	if (!d || !goal) return;
+	if (goal.kind === "boss") {
+		if (!s.boss) return;
+		const w = 360;
+		ctx.textAlign = "center";
+		bar(
+			ctx,
+			WIDTH / 2 - w / 2,
+			46,
+			w,
+			10,
+			s.boss.hp / s.boss.maxHp,
+			COLORS.warning,
+		);
+		return;
+	}
+	const label =
+		goal.kind === "survive"
+			? `${Math.min(goal.seconds, Math.floor(d.roomTime))} / ${goal.seconds} s`
+			: `${d.roomCoins} / ${goal.count} coins`;
+	text(ctx, label, WIDTH - 16, 14, 20, COLORS.coin);
+	bar(ctx, WIDTH - 176, 42, 160, 6, goalProgress(s), COLORS.coin);
+	if (d.roomTime < 2) {
+		ctx.textAlign = "center";
+		text(ctx, goalText(goal), WIDTH / 2, 42, 18, COLORS.coin);
+	}
+}
+
+const MAP_CELL = { w: 16, h: 11, gap: 3 };
+
+/** Rooms seen so far, top right: current room bright, exit and loot marked. */
+function drawMinimap(ctx: CanvasRenderingContext2D, s: GameState) {
+	const d = s.dungeon;
+	if (!d) return;
+	const seen = d.floor.rooms.filter((r) => r.seen);
+	const minX = Math.min(...seen.map((r) => r.gx));
+	const maxX = Math.max(...seen.map((r) => r.gx));
+	const minY = Math.min(...seen.map((r) => r.gy));
+	const { w, h, gap } = MAP_CELL;
+	const left = WIDTH - 16 - (maxX - minX + 1) * (w + gap);
+	const top = 62;
+	for (const r of seen) {
+		const x = left + (r.gx - minX) * (w + gap);
+		const y = top + (r.gy - minY) * (h + gap);
+		ctx.fillStyle =
+			r === d.room
+				? COLORS.text
+				: r.kind === "exit"
+					? COLORS.warning
+					: r.kind === "risk"
+						? COLORS.meteor
+						: r.kind === "loot"
+							? COLORS.coin
+							: r.cleared
+								? COLORS.dim
+								: COLORS.outline;
+		ctx.fillRect(x, y, w, h);
+	}
+}
+
+const DOOR_ORDER: Dir[] = ["n", "e", "s", "w"];
+
+/** Dungeon walls with door gaps (barred while the room is locked), and the stairs. */
+function drawRoom(ctx: CanvasRenderingContext2D, s: GameState, time: number) {
+	const d = s.dungeon;
+	if (!d) return;
+	const room = d.room;
+	if (room.kind === "risk") {
+		ctx.fillStyle = COLORS.riskTint;
+		ctx.fillRect(0, 0, WIDTH, HEIGHT);
+	}
+	ctx.fillStyle = COLORS.wall;
+	ctx.fillRect(0, 0, WIDTH, WALL);
+	ctx.fillRect(0, HEIGHT - WALL, WIDTH, WALL);
+	ctx.fillRect(0, 0, WALL, HEIGHT);
+	ctx.fillRect(WIDTH - WALL, 0, WALL, HEIGHT);
+	ctx.strokeStyle = COLORS.wallEdge;
+	ctx.lineWidth = 2;
+	ctx.strokeRect(WALL, WALL, WIDTH - 2 * WALL, HEIGHT - 2 * WALL);
+	const locked = isLocked(room);
+	for (const dir of DOOR_ORDER) {
+		if (!room.doors.includes(dir)) continue;
+		const across = dir === "n" || dir === "s";
+		const x = across ? WIDTH / 2 - DOOR_HALF : dir === "w" ? 0 : WIDTH - WALL;
+		const y = across
+			? dir === "n"
+				? 0
+				: HEIGHT - WALL
+			: HEIGHT / 2 - DOOR_HALF;
+		const w = across ? DOOR_HALF * 2 : WALL;
+		const h = across ? WALL : DOOR_HALF * 2;
+		ctx.fillStyle = locked ? COLORS.warning : COLORS.doorway;
+		ctx.fillRect(x, y, w, h);
+	}
+	if (room.kind === "exit" && room.cleared) {
+		const pulse = 1 + Math.sin(time * 4) * 0.06;
+		ctx.fillStyle = COLORS.doorway;
+		circle(ctx, STAIRS.x, STAIRS.y, STAIRS.r * pulse);
+		ctx.fill();
+		ctx.strokeStyle = COLORS.coin;
+		ctx.lineWidth = 3;
+		ctx.stroke();
+		ctx.textAlign = "center";
+		ctx.textBaseline = "middle";
+		text(ctx, "DOWN", STAIRS.x, STAIRS.y, 13, COLORS.coin);
+	}
+}
+
+function drawBoss(ctx: CanvasRenderingContext2D, boss: Boss, time: number) {
+	const sprite =
+		boss.id === "golem" ? sprites.golem : frame(sprites.batQueen, time * 6);
+	const scale = (boss.r * 2.4) / sprite.width;
+	if (boss.hurt > 0 && Math.floor(time * 30) % 2 === 0) ctx.globalAlpha = 0.4;
+	drawSprite(ctx, sprite, boss.x, boss.y + Math.sin(time * 2) * 4, scale);
+	ctx.globalAlpha = 1;
+}
+
+function drawOverlay(ctx: CanvasRenderingContext2D) {
 	ctx.fillStyle = COLORS.overlay;
 	ctx.fillRect(0, 0, WIDTH, HEIGHT);
-	ctx.textAlign = "center";
-	ctx.textBaseline = "middle";
-	let y = HEIGHT / 2 - (lines.length - 1) * 24 + offset;
-	for (const [value, size, color] of lines) {
-		text(ctx, value, WIDTH / 2, y, size, color);
-		y += 48;
-	}
 }
 
 export function draw(ctx: CanvasRenderingContext2D, v: View) {
 	const { game } = v;
-	const go = v.touch ? "Tap" : "Press Enter or click";
-	const alive = v.screen === "playing" || v.screen === "paused";
+	const alive = ["playing", "paused", "intro"].includes(v.screen);
 	const shake = v.fx.shake;
 	ctx.imageSmoothingEnabled = false;
 	ctx.save();
 	ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
 	drawBackground(ctx, game.level);
-	const grounded = game.hazards.filter((h) => h.kind !== "laser");
+	drawRoom(ctx, game, v.clock);
+	const grounded = game.hazards.filter(
+		(h) => !["laser", "meteor", "wall"].includes(h.kind),
+	);
 	for (const c of [...game.pickups, ...grounded]) drawShadow(ctx, c);
 	if (alive) drawShadow(ctx, game.player);
 	for (const p of game.pickups) drawPickup(ctx, p, game.time);
+	if (game.boss) {
+		drawShadow(ctx, game.boss);
+		drawBoss(ctx, game.boss, game.time);
+	}
 	for (const h of game.hazards) drawHazard(ctx, h);
-	if (alive) drawPlayer(ctx, game.player, game.time, game.magnet > 0);
+	if (alive) drawPlayer(ctx, game, v.skin);
+	const squire = alive ? squireAt(game) : null;
+	if (squire) {
+		// Faded while it recovers between swats.
+		ctx.globalAlpha = game.dungeon?.squire?.cooldown ? 0.45 : 1;
+		drawSprite(ctx, sprites.shield, squire.x, squire.y, 1.8);
+		ctx.globalAlpha = 1;
+	}
 	for (const w of game.warnings) drawWarning(ctx, w);
 	drawEffects(ctx, v.fx);
 	ctx.restore();
@@ -340,68 +572,41 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 		ctx.fillStyle = COLORS.slowTint;
 		ctx.fillRect(0, 0, WIDTH, HEIGHT);
 	}
+	if (v.fx.fade > 0) {
+		ctx.globalAlpha = v.fx.fade / FADE_TIME;
+		ctx.fillStyle = COLORS.doorway;
+		ctx.fillRect(0, 0, WIDTH, HEIGHT);
+		ctx.globalAlpha = 1;
+	}
 	if (v.fx.flash > 0) {
 		ctx.globalAlpha = (v.fx.flash / FLASH_TIME) * 0.7;
 		ctx.fillStyle = COLORS.text;
 		ctx.fillRect(0, 0, WIDTH, HEIGHT);
 		ctx.globalAlpha = 1;
 	}
-	drawHud(ctx, v);
-	if (v.fx.banner > 0) drawBanner(ctx, game.level, v.fx.banner);
-
-	switch (v.screen) {
-		case "title":
-			drawOverlay(
-				ctx,
-				[
-					["DODGE KING", 64, COLORS.crown],
-					[
-						v.touch ? "Move: joystick" : "Move: WASD or arrow keys",
-						18,
-						COLORS.dim,
-					],
-					[
-						v.touch ? "Dash: dash button" : "Dash: Shift or Space",
-						18,
-						COLORS.dim,
-					],
-					[
-						v.touch
-							? "Scores, sound, music, pause: bottom right"
-							: "Esc: pause   M: sound   N: music   L: scores",
-						18,
-						COLORS.dim,
-					],
-					[`${go} to start`, 22],
-				],
-				40,
-			);
-			drawSprite(
-				ctx,
-				sprites.kingIdle,
-				WIDTH / 2,
-				160 + Math.sin(v.clock * 3) * 6,
-				5,
-			);
-			break;
-		case "paused":
-			drawOverlay(ctx, [
-				["Paused", 48],
-				[`${go} to resume`, 22],
-			]);
-			break;
-		case "over":
-			drawOverlay(ctx, [
-				["Game Over", 52, COLORS.robe],
-				[`Score ${scoreOf(game)}`, 26],
-				[
-					v.newBest ? "New best!" : `Best ${v.best}`,
-					22,
-					v.newBest ? COLORS.coin : COLORS.dim,
-				],
-				[`${go} to play again`, 22],
-			]);
-			break;
+	if (v.screen !== "menu" && v.screen !== "lobby") drawHud(ctx, v);
+	if (v.fx.banner > 0) {
+		const label = game.dungeon
+			? `FLOOR ${game.dungeon.floor.depth}`
+			: `LEVEL ${game.level}`;
+		drawBanner(ctx, label, v.fx.banner);
 	}
+
+	if (v.screen === "menu") drawTitle(ctx, v);
+	else if (["paused", "over", "lobby"].includes(v.screen)) drawOverlay(ctx);
 	drawButtons(ctx, v);
+}
+
+function drawTitle(ctx: CanvasRenderingContext2D, v: View) {
+	drawOverlay(ctx);
+	ctx.textAlign = "center";
+	ctx.textBaseline = "middle";
+	text(ctx, "DODGE KING", WIDTH / 2, 62, 56, COLORS.crown);
+	const bob = Math.sin(v.clock * 3) * 5;
+	drawSprite(ctx, v.skin.idle, 120, 64 + bob, 3.5);
+	drawSprite(ctx, v.skin.idle, WIDTH - 120, 64 - bob, 3.5);
+	const hint = v.touch
+		? "Move: joystick   Dash: button"
+		: "Move: WASD/arrows   Dash: Shift/Space   Esc: pause   M/N: sound/music";
+	text(ctx, hint, WIDTH / 2, 112, 13, COLORS.dim);
 }

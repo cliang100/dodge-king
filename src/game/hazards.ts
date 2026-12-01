@@ -1,6 +1,13 @@
 import { type Circle, HEIGHT, overlaps, type Rng, WIDTH } from "./world";
 
-export type HazardKind = "arrow" | "boulder" | "bat" | "laser" | "splitter";
+export type HazardKind =
+	| "arrow"
+	| "boulder"
+	| "bat"
+	| "laser"
+	| "splitter"
+	| "meteor"
+	| "wall";
 
 export interface Hazard extends Circle {
 	kind: HazardKind;
@@ -23,7 +30,11 @@ const STATS: Record<
 	bat: { r: 10, speed: 95, spread: 0, ttl: 7 },
 	laser: { r: 10, speed: 0, spread: 0, ttl: 0.6 },
 	splitter: { r: 26, speed: 120, spread: 0.6, ttl: 3 },
+	meteor: { r: 44, speed: 0, spread: 0, ttl: 0.35 },
+	wall: { r: 8, speed: 110, spread: 0, ttl: 20 },
 };
+
+export const WALL_GAP = 60;
 
 export const speedScale = (level: number) => 1 + 0.12 * (level - 1);
 export const hazardInterval = (level: number) =>
@@ -35,7 +46,22 @@ const UNLOCK_LEVEL: Record<HazardKind, number> = {
 	bat: 3,
 	laser: 4,
 	splitter: 5,
+	meteor: 7,
+	wall: 9,
 };
+
+// Walls block most of the arena, so they come up less often than the rest.
+const WEIGHT: Partial<Record<HazardKind, number>> = { wall: 0.3 };
+
+function pick(kinds: HazardKind[], rng: Rng): HazardKind {
+	const weight = (k: HazardKind) => WEIGHT[k] ?? 1;
+	let roll = rng() * kinds.reduce((sum, k) => sum + weight(k), 0);
+	for (const k of kinds) {
+		roll -= weight(k);
+		if (roll < 0) return k;
+	}
+	return kinds[kinds.length - 1] ?? "arrow";
+}
 
 export const unlockedKinds = (level: number) =>
 	(Object.keys(UNLOCK_LEVEL) as HazardKind[]).filter(
@@ -56,18 +82,15 @@ function edgePoint(rng: Rng) {
 	}
 }
 
-export function spawnHazard(level: number, target: Circle, rng: Rng): Hazard {
-	const kinds = unlockedKinds(level);
-	const kind = kinds[Math.floor(rng() * kinds.length)] ?? "arrow";
-	const { r, speed, spread, ttl } = STATS[kind];
-	if (kind === "laser") {
-		const vertical = rng() < 0.5;
-		const x = vertical ? target.x : 0;
-		const y = vertical ? 0 : target.y;
-		return { kind, x, y, r, vx: 0, vy: 0, ttl, vertical };
-	}
-	const { x, y } = edgePoint(rng);
-	const angle = Math.atan2(target.y - y, target.x - x) + (rng() - 0.5) * spread;
+/** A hazard of `kind` at (x, y) heading along `angle`. */
+export function makeHazard(
+	kind: HazardKind,
+	x: number,
+	y: number,
+	angle: number,
+	level: number,
+): Hazard {
+	const { r, speed, ttl } = STATS[kind];
 	const v = speed * speedScale(level);
 	return {
 		kind,
@@ -78,6 +101,67 @@ export function spawnHazard(level: number, target: Circle, rng: Rng): Hazard {
 		vy: Math.sin(angle) * v,
 		ttl,
 	};
+}
+
+/** A laser along the row or column through `target`. */
+export function makeLaser(target: Circle, vertical: boolean): Hazard {
+	const { r, ttl } = STATS.laser;
+	return {
+		kind: "laser",
+		x: vertical ? target.x : 0,
+		y: vertical ? 0 : target.y,
+		r,
+		vx: 0,
+		vy: 0,
+		ttl,
+		vertical,
+	};
+}
+
+/** A meteor that lands where the target is standing now. */
+function makeMeteor(target: Circle): Hazard {
+	const { r, ttl } = STATS.meteor;
+	return { kind: "meteor", x: target.x, y: target.y, r, vx: 0, vy: 0, ttl };
+}
+
+/** A wall sweeping across the arena from one side. Its x/y along the wall marks the gap. */
+function makeWall(level: number, rng: Rng): Hazard {
+	const { r, speed, ttl } = STATS.wall;
+	const v = speed * speedScale(level);
+	const vertical = rng() < 0.5;
+	const forward = rng() < 0.5;
+	const span = vertical ? HEIGHT : WIDTH;
+	const gap = WALL_GAP + rng() * (span - 2 * WALL_GAP);
+	const start = forward
+		? -SPAWN_MARGIN
+		: (vertical ? WIDTH : HEIGHT) + SPAWN_MARGIN;
+	const dir = forward ? 1 : -1;
+	return {
+		kind: "wall",
+		x: vertical ? start : gap,
+		y: vertical ? gap : start,
+		r,
+		vx: vertical ? v * dir : 0,
+		vy: vertical ? 0 : v * dir,
+		ttl,
+		vertical,
+	};
+}
+
+export function spawnHazard(
+	level: number,
+	target: Circle,
+	rng: Rng,
+	allowed: HazardKind[] = unlockedKinds(level),
+): Hazard {
+	const kind = pick(allowed, rng);
+	if (kind === "laser") return makeLaser(target, rng() < 0.5);
+	if (kind === "meteor") return makeMeteor(target);
+	if (kind === "wall") return makeWall(level, rng);
+	const { x, y } = edgePoint(rng);
+	const spread = (rng() - 0.5) * STATS[kind].spread;
+	const angle = Math.atan2(target.y - y, target.x - x) + spread;
+	return makeHazard(kind, x, y, angle, level);
 }
 
 export function moveHazard(
@@ -121,6 +205,12 @@ export function split(h: Hazard): Hazard[] {
 }
 
 export function hits(c: Circle, h: Hazard, margin = 0) {
+	if (h.kind === "wall") {
+		// A vertical wall is a column at h.x (moving sideways); a horizontal one, a row at h.y.
+		const gap = h.vertical ? Math.abs(c.y - h.y) : Math.abs(c.x - h.x);
+		const dist = h.vertical ? Math.abs(c.x - h.x) : Math.abs(c.y - h.y);
+		return dist < c.r + h.r + margin && gap > WALL_GAP - c.r - margin;
+	}
 	if (h.kind !== "laser") return overlaps({ ...c, r: c.r + margin }, h);
 	const gap = h.vertical ? Math.abs(c.x - h.x) : Math.abs(c.y - h.y);
 	return gap < c.r + h.r + margin;
