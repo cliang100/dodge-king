@@ -14,6 +14,26 @@ const saveButton = find<HTMLButtonElement>("#save");
 const status = find<HTMLElement>("#status");
 
 let pending = 0;
+let ticket: string | null = null;
+
+/** Gets the server's proof of when this run started; without it the score can't be saved. */
+export function startRun() {
+	ticket = null;
+	const token = currentSession()?.token;
+	if (!token) return;
+	fetch("/api/scores", {
+		method: "POST",
+		headers: { authorization: `Bearer ${token}` },
+		body: JSON.stringify({ action: "start" }),
+	})
+		.then((res) => (res.ok ? res.json() : null))
+		.then((data: { ticket?: string } | null) => {
+			ticket = data?.ticket ?? null;
+		})
+		.catch(() => {
+			// offline: the run still plays, its score just can't go on the board
+		});
+}
 
 /** Reads the board, or posts `score` under the signed-in account's name. */
 async function request(score?: number): Promise<Score[]> {
@@ -24,7 +44,7 @@ async function request(score?: number): Promise<Score[]> {
 			? {
 					method: "POST",
 					headers: { authorization: `Bearer ${token}` },
-					body: JSON.stringify({ score }),
+					body: JSON.stringify({ score, ticket }),
 				}
 			: undefined,
 	);

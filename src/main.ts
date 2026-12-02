@@ -29,7 +29,12 @@ import {
 import type { PerkId } from "./game/perks";
 import { HEIGHT, type Rng, WIDTH } from "./game/world";
 import { bindInput, toWorld } from "./input/input";
-import { clearPendingScore, offerScore, openLeaderboard } from "./leaderboard";
+import {
+	clearPendingScore,
+	offerScore,
+	openLeaderboard,
+	startRun,
+} from "./leaderboard";
 import { credentialsError } from "./meta/account";
 import { dayKey, type RunStats, SKINS, type UpgradeId } from "./meta/economy";
 import {
@@ -630,6 +635,7 @@ function reportInvite() {
 
 function startSurvival() {
 	game = createGame({ upgrades: profile.upgrades, perks: true });
+	startRun();
 	begin();
 }
 
