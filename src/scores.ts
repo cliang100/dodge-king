@@ -30,3 +30,14 @@ export function addScore(scores: Score[], entry: Score): Score[] {
 		.sort((a, b) => b.score - a.score)
 		.slice(0, MAX_SCORES);
 }
+
+/**
+ * The most a run of `seconds` could score, with every coin at max combo, one more Gold Rush
+ * every pick, and close calls and bombs far beyond what a person manages. Deliberately loose:
+ * it only catches impossible scores, never a real one.
+ */
+export function maxScoreFor(seconds: number) {
+	const coins = seconds / 2.5 + 3;
+	const goldRush = 1 + Math.floor(seconds / 45);
+	return Math.ceil(10 * seconds + coins * 250 * goldRush + 400 * seconds);
+}

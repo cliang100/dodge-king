@@ -61,6 +61,13 @@ The leaderboard, versus rooms, invites and feedback run as Netlify Functions (`n
 
 **Accounts** (name and password) save the profile on the server, and only signed-in players can post to the leaderboard, under their account name. Passwords are hashed with PBKDF2 (600k rounds); sessions are signed tokens that last 90 days; 5 wrong passwords lock an account for 5 minutes. Accounts need a `SESSION_SECRET` environment variable in Netlify (Site configuration > Environment variables), a long random string such as the output of `openssl rand -base64 32`. Without it, sign-in replies "Accounts aren't set up". Changing it signs everyone out.
 
+**Anti-cheat.** Starting a survival run gets a signed run ticket from the server. A score is only saved with a ticket from that player's own run, once per run, within an hour, and only if it isn't more than the run could possibly have scored in the time since it started. This catches impossible scores, not patient cheaters (the score is still reported by the game), so there's also moderation: set an `ADMIN_KEY` environment variable in Netlify (another `openssl rand -base64 32`), then remove a name from the board, and optionally ban the account from posting, with:
+
+```sh
+curl -X DELETE https://dodge-king.netlify.app/api/scores \
+  -H "x-admin-key: <ADMIN_KEY>" -d '{"name": "cheater", "ban": true}'
+```
+
 Versus syncs by polling (each player posts a small snapshot every 0.4 s). That's fine for a handful of matches at once; a WebSocket server is the upgrade if it gets busy.
 
 ## Not done yet

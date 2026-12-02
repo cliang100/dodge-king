@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("a signed-in player's top score is saved under their account name", async ({
+test("a signed-in player's top score is saved with its run ticket", async ({
 	page,
 }) => {
 	test.setTimeout(90_000);
@@ -15,7 +15,11 @@ test("a signed-in player's top score is saved under their account name", async (
 		const req = route.request();
 		if (req.method() === "POST") {
 			expect(req.headers().authorization).toBe("Bearer test-token");
-			scores.push({ name: "wasd", score: req.postDataJSON().score });
+			const body = req.postDataJSON();
+			if (body.action === "start")
+				return route.fulfill({ json: { ticket: "run-ticket" } });
+			expect(body.ticket).toBe("run-ticket");
+			scores.push({ name: "wasd", score: body.score });
 		}
 		return route.fulfill({ json: scores });
 	});
