@@ -33,6 +33,8 @@ const DASH_SPEED = 800;
 const DASH_TIME = 0.15;
 export const DASH_COOLDOWN = dashCooldown(0);
 export const LEVEL_TIME = 15;
+/** Length of one fixed step of the rules (120 per second). */
+export const TICK = 1 / 120;
 export const COIN_POINTS = 50;
 const COMBO_WINDOW = 2;
 const MAX_COMBO = 5;

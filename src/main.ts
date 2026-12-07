@@ -22,8 +22,10 @@ import { FLOORS, makeFloor } from "./game/dungeon";
 import {
 	choosePerk,
 	createGame,
+	type GameEvent,
 	LEVEL_TIME,
 	scoreOf,
+	TICK,
 	update,
 } from "./game/game";
 import type { PerkId } from "./game/perks";
@@ -117,6 +119,8 @@ let syncing = false;
 let watching = 0;
 let lobbyShown = "";
 let last = performance.now();
+let tickTime = 0;
+let dashQueued = false;
 const seenIntros = new Set<string>();
 const BOSS_DROP_SPEED = 320;
 
@@ -632,6 +636,13 @@ function reportInvite() {
 		});
 }
 
+/** Drops input from before a menu or pause, so a stale key press doesn't carry into play. */
+function flushInput() {
+	readInput();
+	dashQueued = false;
+	tickTime = 0;
+}
+
 function startSurvival() {
 	game = createGame({ upgrades: profile.upgrades, perks: true });
 	startRun();
@@ -647,7 +658,7 @@ function startDungeon() {
 }
 
 function begin() {
-	readInput();
+	flushInput();
 	hide();
 	clearPendingScore();
 	setTempo(1);
@@ -666,7 +677,7 @@ function meetBoss(boss: Boss) {
 	screen = "intro";
 	stopMusic();
 	boss.y = -boss.r * 2;
-	readInput();
+	flushInput();
 	show(
 		introPanel(stats.name, stats.intro, () => babble(stats.voice), fight),
 		fight,
@@ -675,7 +686,7 @@ function meetBoss(boss: Boss) {
 
 function fight() {
 	hide();
-	readInput();
+	flushInput();
 	if (game.boss) game.boss.y = BOSS_Y;
 	screen = "playing";
 	playSound("start");
@@ -693,7 +704,7 @@ function pause() {
 function resume() {
 	if (screen !== "paused") return;
 	hide();
-	readInput();
+	flushInput();
 	screen = "playing";
 	music(game.boss?.id ?? "game", false);
 }
@@ -701,7 +712,7 @@ function resume() {
 function pick(perk: PerkId) {
 	choosePerk(game, perk);
 	hide();
-	readInput();
+	flushInput();
 }
 
 function gameOver() {
@@ -772,39 +783,60 @@ function finishRun() {
 	if (!dungeon) offerScore(run.score, () => screen === "over");
 }
 
+function onEvent(event: GameEvent) {
+	// A boss room's clear jingle would talk over the victory fanfare.
+	const bossClear =
+		event.type === "clear" && game.dungeon?.room.goal?.kind === "boss";
+	if (!bossClear) playSound(event.type, event.combo);
+	emit(fx, event);
+	if (event.type === "level") setTempo(game.level);
+	if (event.type === "boss" && game.boss) meetBoss(game.boss);
+	// The fanfare plays over silence; the floor music comes back on the stairs.
+	if (event.type === "bossDown") stopMusic();
+	if (event.type === "floor") music("game", false);
+	if (event.type === "choice" && game.choice)
+		show(choicePanel(game.level, game.perks, game.choice, pick));
+	if (event.type === "hit") {
+		gameOver();
+		if (match) {
+			const roomId = match.room.id;
+			void send(roomId, profile.id, toSnap(game, false))
+				.then((next) => {
+					if (match?.room.id === roomId) match = next;
+				})
+				.catch(() => {});
+		}
+	}
+	if (event.type === "win") {
+		stopMusic();
+		deathTimer = DEATH_TIME * 1.5;
+	}
+}
+
+/** The rules run in fixed ticks, so a run plays out the same wherever it's replayed. */
+function step(dt: number) {
+	const { dx, dy, dash } = readInput();
+	// A dash pressed on a frame too short for a tick waits for the next one.
+	dashQueued ||= dash;
+	tickTime += dt;
+	while (
+		tickTime >= TICK &&
+		screen === "playing" &&
+		!game.choice &&
+		!game.won
+	) {
+		tickTime -= TICK;
+		const input = { dx, dy, dash: dashQueued };
+		dashQueued = false;
+		for (const event of update(game, input, TICK, matchRng)) onEvent(event);
+	}
+}
+
 function frame(now: number) {
 	const dt = Math.min((now - last) / 1000, MAX_DT);
 	last = now;
 	if (screen === "playing") {
-		for (const event of update(game, readInput(), dt, matchRng)) {
-			// A boss room's clear jingle would talk over the victory fanfare.
-			const bossClear =
-				event.type === "clear" && game.dungeon?.room.goal?.kind === "boss";
-			if (!bossClear) playSound(event.type, event.combo);
-			emit(fx, event);
-			if (event.type === "level") setTempo(game.level);
-			if (event.type === "boss" && game.boss) meetBoss(game.boss);
-			// The fanfare plays over silence; the floor music comes back on the stairs.
-			if (event.type === "bossDown") stopMusic();
-			if (event.type === "floor") music("game", false);
-			if (event.type === "choice" && game.choice)
-				show(choicePanel(game.level, game.perks, game.choice, pick));
-			if (event.type === "hit") {
-				gameOver();
-				if (match) {
-					const roomId = match.room.id;
-					void send(roomId, profile.id, toSnap(game, false))
-						.then((next) => {
-							if (match?.room.id === roomId) match = next;
-						})
-						.catch(() => {});
-				}
-			}
-			if (event.type === "win") {
-				stopMusic();
-				deathTimer = DEATH_TIME * 1.5;
-			}
-		}
+		step(dt);
 		if (game.won) {
 			deathTimer -= dt;
 			if (deathTimer <= 0) finishRun();
