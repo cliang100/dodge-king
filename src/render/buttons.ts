@@ -100,6 +100,8 @@ function drawIcon(ctx: CanvasRenderingContext2D, id: ButtonId, s: ButtonState) {
 export function drawButtons(ctx: CanvasRenderingContext2D, s: ButtonState) {
 	ctx.lineWidth = 3;
 	ctx.lineCap = "round";
+	// Faded mid-run so hazards behind them stay visible.
+	ctx.globalAlpha = s.screen === "playing" ? 0.45 : 1;
 	for (const b of visible(s)) {
 		ctx.fillStyle = "rgba(10, 9, 18, 0.45)";
 		ctx.beginPath();
@@ -113,4 +115,5 @@ export function drawButtons(ctx: CanvasRenderingContext2D, s: ButtonState) {
 		ctx.restore();
 	}
 	ctx.lineCap = "butt";
+	ctx.globalAlpha = 1;
 }
