@@ -27,18 +27,18 @@ canvas {
 	touch-action: none;
 }
 
-/* Versus: opponents' games sit beside the arena (below it in portrait), never on top of it. */
+/* Versus: opponents' games sit beside the arena (above it in portrait), never on top of it. */
 body.versus {
 	--rivals-w: clamp(150px, 20vw, 300px);
 	--rivals-h: 100dvh;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	gap: 8px;
+	gap: 12px;
 }
 
 body.versus #stage {
-	width: min(100vw - var(--rivals-w) - 8px, calc(100dvh * 4 / 3));
+	width: min(100vw - var(--rivals-w) - 36px, calc(100dvh * 4 / 3));
 }
 
 #rivals {
@@ -91,21 +91,34 @@ body.versus #stage {
 	color: #ff4d6d;
 }
 
-/* Phones in landscape keep the lower half of each side for the joystick and dash button. */
+/*
+ * Phones in landscape: the arena stays centered between the joystick and the dash button,
+ * and opponents go in the top of the right margin, above the dash button.
+ */
 @media (pointer: coarse) and (orientation: landscape) {
 	body.versus {
+		--rivals-w: max(110px, (100vw - 100dvh * 4 / 3) / 2 - 8px);
 		--rivals-h: 50dvh;
+		display: grid;
+	}
+
+	body.versus #stage {
+		width: min(100vw - 2 * var(--rivals-w) - 16px, calc(100dvh * 4 / 3));
 	}
 
 	#rivals {
-		align-self: flex-start;
-		padding-top: 4px;
+		position: fixed;
+		top: 4px;
+		right: 4px;
 	}
 }
 
+/* Portrait: opponents in a row above the arena, clear of the controls at the bottom. */
 @media (orientation: portrait) {
 	body.versus {
 		flex-direction: column;
+		justify-content: flex-start;
+		padding-top: 8px;
 	}
 
 	body.versus #stage {
@@ -113,6 +126,7 @@ body.versus #stage {
 	}
 
 	#rivals {
+		order: -1;
 		flex-direction: row;
 		justify-content: center;
 		width: 100vw;
