@@ -141,6 +141,19 @@ describe("versus function", () => {
 			"player-bbbb",
 		]);
 		expect(res.seen["player-aaaa"]?.snap.t).toBe(3);
+
+		// The match started at 6000, so nobody has lasted 30 s by 9200.
+		const faked = await handle(
+			post({
+				action: "state",
+				room: room.id,
+				id: "player-bbbb",
+				snap: snap(30),
+			}),
+			store,
+			9200,
+		);
+		expect(faked.status).toBe(400);
 	});
 
 	it("rejects bad names, strangers and malformed state", async () => {

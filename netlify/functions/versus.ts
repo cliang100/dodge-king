@@ -25,6 +25,8 @@ export const config = {
 };
 
 const JOIN_TRIES = 6;
+/** Seconds of clock and network error allowed in a player's reported time. */
+const TIME_SLACK = 2;
 const bad = (error: string, status = 400) =>
 	Response.json({ error }, { status });
 
@@ -128,6 +130,10 @@ export async function handle(
 		if (body.action === "state") {
 			const snap = parseSnap(body.snap);
 			if (!snap) return bad("Invalid state");
+			// Nobody can have survived longer than the match has been running.
+			const running = room.startAt === null ? 0 : (now - room.startAt) / 1000;
+			if (snap.t > Math.max(0, running) + TIME_SLACK)
+				return bad("Invalid state");
 			await store.setJSON(`snaps/${room.id}/${body.id}`, {
 				snap,
 				at: now,
