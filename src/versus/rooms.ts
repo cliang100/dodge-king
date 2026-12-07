@@ -11,6 +11,12 @@ export const ROOM_TTL = 90_000;
 export const STALE = 6000;
 export const MAX_NAME = 12;
 
+/** A WebRTC offer or answer from one player to another, passed along by the server. */
+export interface Signal {
+	kind: "offer" | "answer";
+	sdp: string;
+}
+
 export interface Member {
 	id: string;
 	name: string;

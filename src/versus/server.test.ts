@@ -3,7 +3,7 @@ import { handle } from "../../netlify/functions/versus";
 import { createGame } from "../game/game";
 import { type Frame, writeFrame } from "./frame";
 import { memoryStore } from "./memory-store";
-import type { Room } from "./rooms";
+import type { Room, Signal } from "./rooms";
 
 const post = (body: unknown) =>
 	new Request("http://x/api/versus", {
@@ -14,6 +14,7 @@ const json = async (res: Response) =>
 	(await res.json()) as {
 		room: Room;
 		seen: Record<string, { snap: Frame }>;
+		signals: Record<string, Signal>;
 		error?: string;
 	};
 const snap = (t: number, alive = true): Frame => {
@@ -197,5 +198,44 @@ describe("versus function", () => {
 				)
 			).status,
 		).toBe(400);
+	});
+
+	it("passes connection offers only to the player they're for", async () => {
+		const store = memoryStore();
+		const { room } = await json(
+			await handle(
+				post({ action: "join", id: "player-aaaa", name: "Ana" }),
+				store,
+				0,
+			),
+		);
+		await handle(
+			post({ action: "join", id: "player-bbbb", name: "Bo" }),
+			store,
+			0,
+		);
+		const offer = (to: string, sdp: unknown, id = "player-aaaa") =>
+			handle(
+				post({ action: "signal", room: room.id, id, to, kind: "offer", sdp }),
+				store,
+				10,
+			);
+		expect((await offer("player-bbbb", "v=0 offer")).status).toBe(200);
+		expect((await offer("player-zzzz", "v=0")).status).toBe(404);
+		expect((await offer("player-bbbb", "x".repeat(30_000))).status).toBe(400);
+		expect((await offer("player-bbbb", "v=0", "player-zzzz")).status).toBe(404);
+
+		const poll = async (id: string) =>
+			json(
+				await handle(
+					new Request(`http://x/api/versus?room=${room.id}&id=${id}`),
+					store,
+					20,
+				),
+			);
+		expect((await poll("player-bbbb")).signals).toEqual({
+			"player-aaaa": { kind: "offer", sdp: "v=0 offer" },
+		});
+		expect((await poll("player-aaaa")).signals).toEqual({});
 	});
 });

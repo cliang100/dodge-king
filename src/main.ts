@@ -422,7 +422,7 @@ function tickLobby(dt: number) {
 			},
 		);
 	}
-	sync(dt, () => poll(room.id), 1);
+	sync(dt, () => poll(room.id, profile.id), 1);
 }
 
 /** Runs `request` every `every` seconds, one at a time, and keeps the latest match state. */
@@ -531,7 +531,7 @@ function tickVersus(dt: number) {
 function tickSpectate(dt: number) {
 	if (!match) return;
 	const roomId = match.room.id;
-	sync(dt, () => poll(roomId), 0.6);
+	sync(dt, () => poll(roomId, profile.id), 0.6);
 	const list = standings(match.room, match.seen, serverNow()).map((s) =>
 		s.id === profile.id ? { ...s, alive: false, time: game.time } : s,
 	);
