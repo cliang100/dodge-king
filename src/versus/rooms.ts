@@ -9,6 +9,11 @@ export const START_DELAY = 6000;
 export const ROOM_TTL = 90_000;
 /** Players who stop sending state for this long count as out. */
 export const STALE = 6000;
+/**
+ * Seconds a player's game can fall behind the match clock. Further behind means it's running
+ * in slow motion (a struggling device, or throttled on purpose), so they count as out.
+ */
+export const MAX_LAG = 5;
 export const MAX_NAME = 12;
 
 /** A WebRTC offer or answer from one player to another, passed along by the server. */
@@ -111,8 +116,9 @@ export function standings(
 		.map((m) => {
 			const s = seen[m.id];
 			// Before a player's first update arrives, they get the same grace period from the start.
+			const lag = s ? (s.at - (room.startAt ?? s.at)) / 1000 - s.snap.t : 0;
 			const alive = s
-				? s.snap.alive && now - s.at < STALE
+				? s.snap.alive && now - s.at < STALE && lag < MAX_LAG
 				: now - (room.startAt ?? now) < STALE;
 			return {
 				id: m.id,
