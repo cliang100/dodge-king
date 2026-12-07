@@ -90,8 +90,10 @@ import {
 	poll,
 	SEND_EVERY,
 	send,
+	signal,
 } from "./versus/client";
 import { writeFrame } from "./versus/frame";
+import { createPeers, type Peers } from "./versus/peers";
 import { cleanName, isOver, PLACE_GOLD, standings } from "./versus/rooms";
 
 const MAX_DT = 0.05;
@@ -128,8 +130,13 @@ let replay: Replay | null = null;
 let syncTimer = 0;
 let syncing = false;
 let watching = 0;
-/** Game events since our last frame went out, so opponents see the same effects. */
-let unsent: GameEvent[] = [];
+let peers: Peers | null = null;
+let peerTimer = 0;
+/** Game events since our last frame went out each way, so opponents see the same effects. */
+let peerEvents: GameEvent[] = [];
+let relayEvents: GameEvent[] = [];
+/** Frames go straight to other players this often, when the direct link works. */
+const PEER_EVERY = 1 / 20;
 let lobbyShown = "";
 let last = performance.now();
 let tickTime = 0;
@@ -377,6 +384,12 @@ async function findMatch(
 	showVersus("Finding a room...", true);
 	try {
 		match = await join(profile.id, name, opts);
+		const roomId = match.room.id;
+		peers = createPeers(
+			profile.id,
+			(to, s) => signal(roomId, profile.id, to, s),
+			receive,
+		);
 		screen = "lobby";
 		lobbyShown = "";
 		syncTimer = 0;
@@ -392,6 +405,8 @@ function leaveMatch() {
 	if (match) leave(match.room.id, profile.id);
 	match = null;
 	runRng = undefined;
+	peers?.close();
+	peers = null;
 	hideRivals();
 }
 
@@ -450,7 +465,8 @@ function startVersus() {
 	runRng = seeded(match.room.seed);
 	replay = null;
 	watching = 0;
-	unsent = [];
+	peerEvents = [];
+	relayEvents = [];
 	showRivals(
 		match.room.members.filter((m) => m.id !== profile.id),
 		(i) => {
@@ -460,8 +476,8 @@ function startVersus() {
 	begin();
 }
 
-const myFrame = (alive: boolean) =>
-	writeFrame(game, alive, profile.skin, unsent.splice(0));
+const myFrame = (alive: boolean, events: GameEvent[]) =>
+	writeFrame(game, alive, profile.skin, events.splice(0));
 
 const opponents = () =>
 	match
@@ -519,7 +535,12 @@ function finishVersus() {
 function tickVersus(dt: number) {
 	if (!match) return;
 	const roomId = match.room.id;
-	sync(dt, () => send(roomId, profile.id, myFrame(true)));
+	sync(dt, () => send(roomId, profile.id, myFrame(true, relayEvents)));
+	peerTimer -= dt;
+	if (peers && peerTimer <= 0) {
+		peerTimer = PEER_EVERY;
+		peers.send(myFrame(true, peerEvents));
+	}
 	const others = opponents();
 	if (others.length && others.every((s) => !s.alive && s.time < game.time)) {
 		game.won = true;
@@ -818,7 +839,10 @@ function onEvent(event: GameEvent) {
 		event.type === "clear" && game.dungeon?.room.goal?.kind === "boss";
 	if (!bossClear) playSound(event.type, event.combo);
 	emit(fx, event);
-	if (match) unsent.push(event);
+	if (match) {
+		peerEvents.push(event);
+		relayEvents.push(event);
+	}
 	if (event.type === "level") setTempo(game.level);
 	if (event.type === "boss" && game.boss) meetBoss(game.boss);
 	// The fanfare plays over silence; the floor music comes back on the stairs.
@@ -830,7 +854,8 @@ function onEvent(event: GameEvent) {
 		gameOver();
 		if (match) {
 			const roomId = match.room.id;
-			void send(roomId, profile.id, myFrame(false))
+			peers?.send(myFrame(false, peerEvents));
+			void send(roomId, profile.id, myFrame(false, relayEvents))
 				.then((next) => {
 					if (match?.room.id === roomId) match = next;
 				})
@@ -909,10 +934,17 @@ function frame(now: number) {
 		clock: now / 1000,
 	};
 	if (match) {
+		peers?.update(
+			match.room.members.map((m) => m.id),
+			match.signals,
+		);
+		// The server's frames fill in for anyone not linked directly, and make sure an
+		// opponent's last frame (when they're out) isn't lost.
 		for (const [id, seen] of Object.entries(match.seen))
-			if (id !== profile.id) receive(id, seen.snap);
+			if (id !== profile.id && (!peers?.connected(id) || !seen.snap.alive))
+				receive(id, seen.snap);
 		stepRivals(dt);
-		drawRivals(view);
+		drawRivals(view, (id) => !!peers?.connected(id));
 	}
 	const target = screen === "spectate" ? watched() : undefined;
 	draw(

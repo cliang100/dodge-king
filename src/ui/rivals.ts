@@ -118,7 +118,8 @@ export function rivalView(
 	};
 }
 
-export function drawRivals(base: View) {
+/** `direct` says whose frames arrive live; the rest are marked as delayed. */
+export function drawRivals(base: View, direct: (id: string) => boolean) {
 	for (const r of rivals) {
 		const { canvas, frame, state } = r;
 		const ctx = canvas.getContext("2d");
@@ -138,7 +139,7 @@ export function drawRivals(base: View) {
 		draw(ctx, { ...rivalView(r, state, frame, base), thumb: true });
 		const time = Math.floor(frame.t);
 		const caption = frame.alive
-			? `${r.name}  ${time} s`
+			? `${r.name}  ${time} s${direct(r.id) ? "" : "  (delayed)"}`
 			: `${r.name}  out at ${time} s`;
 		if (r.caption.textContent !== caption) r.caption.textContent = caption;
 		r.caption.classList.toggle("out", !frame.alive);
