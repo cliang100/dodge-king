@@ -1,12 +1,12 @@
 import { getStore } from "@netlify/blobs";
 import { change, type Store } from "../../src/blobs";
+import { parseFrame } from "../../src/versus/frame";
 import {
 	addMember,
 	cleanName,
 	createRoom,
 	isId,
 	isOpen,
-	parseSnap,
 	type Room,
 	removeMember,
 	type Seen,
@@ -128,7 +128,7 @@ export async function handle(
 			return bad("Not in that room", 404);
 
 		if (body.action === "state") {
-			const snap = parseSnap(body.snap);
+			const snap = parseFrame(body.snap);
 			if (!snap) return bad("Invalid state");
 			// Nobody can have survived longer than the match has been running.
 			const running = room.startAt === null ? 0 : (now - room.startAt) / 1000;

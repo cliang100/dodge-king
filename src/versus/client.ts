@@ -1,17 +1,6 @@
-import { type GameState, scoreOf } from "../game/game";
-import type { HazardKind } from "../game/hazards";
-import type { Room, Seen, Snap } from "./rooms";
+import type { Frame } from "./frame";
+import type { Room, Seen } from "./rooms";
 
-export const KINDS: HazardKind[] = [
-	"arrow",
-	"boulder",
-	"bat",
-	"laser",
-	"splitter",
-	// Append only: snapshots send the index.
-	"meteor",
-	"wall",
-];
 export const SEND_EVERY = 0.4;
 
 export interface Match {
@@ -46,7 +35,7 @@ export const join = (
 export const poll = (room: string) =>
 	call(undefined, `?room=${encodeURIComponent(room)}`);
 
-export const send = (room: string, id: string, snap: Snap) =>
+export const send = (room: string, id: string, snap: Frame) =>
 	post({ action: "state", room, id, snap });
 
 export function leave(room: string, id: string) {
@@ -55,24 +44,4 @@ export function leave(room: string, id: string) {
 		body: JSON.stringify({ action: "leave", room, id }),
 		keepalive: true,
 	}).catch(() => {});
-}
-
-export function toSnap(s: GameState, alive: boolean): Snap {
-	return {
-		t: Math.round(s.time * 10) / 10,
-		score: scoreOf(s),
-		alive,
-		x: Math.round(s.player.x),
-		y: Math.round(s.player.y),
-		hz: s.hazards
-			.slice(0, 60)
-			.map((h) => [
-				KINDS.indexOf(h.kind),
-				Math.round(h.x),
-				Math.round(h.y),
-				h.kind === "laser" || h.kind === "wall"
-					? Number(!!h.vertical)
-					: Math.round(Math.atan2(h.vy, h.vx) * 100) / 100,
-			]),
-	};
 }

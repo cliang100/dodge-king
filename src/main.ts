@@ -60,7 +60,6 @@ import { buttonAt } from "./render/buttons";
 import { draw, type Screen, text } from "./render/draw";
 import { createEffects, emit, stepEffects } from "./render/effects";
 import { icons } from "./render/icons";
-import { drawSnapshot } from "./render/spectate";
 import { king } from "./render/sprites";
 import { referralCount, reportReferral, sendFeedback } from "./social";
 import { load, save } from "./storage";
@@ -72,6 +71,15 @@ import {
 	pausePanel,
 	resultsPanel,
 } from "./ui/panels";
+import {
+	drawRivals,
+	hideRivals,
+	receive,
+	rivalList,
+	rivalView,
+	showRivals,
+	stepRivals,
+} from "./ui/rivals";
 import { accountPanel, invitePanel, ratePanel, shopPanel } from "./ui/social";
 import { hide, isOpen, show, toast } from "./ui/ui";
 import { lobbyPanel, standingsList, versusPanel } from "./ui/versus";
@@ -82,8 +90,8 @@ import {
 	poll,
 	SEND_EVERY,
 	send,
-	toSnap,
 } from "./versus/client";
+import { writeFrame } from "./versus/frame";
 import { cleanName, isOver, PLACE_GOLD, standings } from "./versus/rooms";
 
 const MAX_DT = 0.05;
@@ -120,6 +128,8 @@ let replay: Replay | null = null;
 let syncTimer = 0;
 let syncing = false;
 let watching = 0;
+/** Game events since our last frame went out, so opponents see the same effects. */
+let unsent: GameEvent[] = [];
 let lobbyShown = "";
 let last = performance.now();
 let tickTime = 0;
@@ -382,6 +392,7 @@ function leaveMatch() {
 	if (match) leave(match.room.id, profile.id);
 	match = null;
 	runRng = undefined;
+	hideRivals();
 }
 
 /** Server time, from our clock plus the measured offset. */
@@ -439,8 +450,18 @@ function startVersus() {
 	runRng = seeded(match.room.seed);
 	replay = null;
 	watching = 0;
+	unsent = [];
+	showRivals(
+		match.room.members.filter((m) => m.id !== profile.id),
+		(i) => {
+			watching = i;
+		},
+	);
 	begin();
 }
+
+const myFrame = (alive: boolean) =>
+	writeFrame(game, alive, profile.skin, unsent.splice(0));
 
 const opponents = () =>
 	match
@@ -498,7 +519,7 @@ function finishVersus() {
 function tickVersus(dt: number) {
 	if (!match) return;
 	const roomId = match.room.id;
-	sync(dt, () => send(roomId, profile.id, toSnap(game, true)));
+	sync(dt, () => send(roomId, profile.id, myFrame(true)));
 	const others = opponents();
 	if (others.length && others.every((s) => !s.alive && s.time < game.time)) {
 		game.won = true;
@@ -518,10 +539,8 @@ function tickSpectate(dt: number) {
 }
 
 function watched() {
-	const list = opponents();
-	const target = list[watching % Math.max(1, list.length)];
-	const snap = target && match?.seen[target.id]?.snap;
-	return target && snap ? { name: target.name, snap } : null;
+	const list = rivalList();
+	return list[watching % Math.max(1, list.length)];
 }
 
 function showShop(status = "") {
@@ -799,6 +818,7 @@ function onEvent(event: GameEvent) {
 		event.type === "clear" && game.dungeon?.room.goal?.kind === "boss";
 	if (!bossClear) playSound(event.type, event.combo);
 	emit(fx, event);
+	if (match) unsent.push(event);
 	if (event.type === "level") setTempo(game.level);
 	if (event.type === "boss" && game.boss) meetBoss(game.boss);
 	// The fanfare plays over silence; the floor music comes back on the stairs.
@@ -810,7 +830,7 @@ function onEvent(event: GameEvent) {
 		gameOver();
 		if (match) {
 			const roomId = match.room.id;
-			void send(roomId, profile.id, toSnap(game, false))
+			void send(roomId, profile.id, myFrame(false))
 				.then((next) => {
 					if (match?.room.id === roomId) match = next;
 				})
@@ -861,8 +881,14 @@ function frame(now: number) {
 	if (screen === "dying") {
 		deathTimer -= dt;
 		if (deathTimer <= 0) {
-			if (match) screen = "spectate";
-			else finishRun();
+			if (match) {
+				screen = "spectate";
+				// Start on someone still playing.
+				watching = Math.max(
+					0,
+					rivalList().findIndex((r) => r.frame?.alive),
+				);
+			} else finishRun();
 		}
 	}
 	if (screen !== "paused") {
@@ -882,13 +908,20 @@ function frame(now: number) {
 		fx,
 		clock: now / 1000,
 	};
-	draw(ctx, view);
-	const target = match ? watched() : null;
-	if (target && screen === "playing")
-		drawSnapshot(ctx, target.snap, target.name, view.skin, 584, 76, 200);
+	if (match) {
+		for (const [id, seen] of Object.entries(match.seen))
+			if (id !== profile.id) receive(id, seen.snap);
+		stepRivals(dt);
+		drawRivals(view);
+	}
+	const target = screen === "spectate" ? watched() : undefined;
+	draw(
+		ctx,
+		target?.frame && target.state
+			? rivalView(target, target.state, target.frame, view)
+			: view,
+	);
 	if (screen === "spectate") {
-		if (target)
-			drawSnapshot(ctx, target.snap, target.name, view.skin, 0, 0, WIDTH);
 		ctx.textAlign = "center";
 		ctx.textBaseline = "bottom";
 		text(
@@ -936,8 +969,7 @@ canvas.addEventListener("pointerdown", (e) => {
 	} else if (button === "sound") toggleMute();
 	else if (button === "music") toggleMusic();
 	else if (button === "scores") openLeaderboard();
-	else if (match && (screen === "spectate" || (x > 584 && y > 76 && y < 230)))
-		watching++;
+	else if (match && screen === "spectate") watching++;
 });
 
 window.addEventListener("pagehide", () => {

@@ -6,13 +6,12 @@ import {
 	isOver,
 	MAX_PLAYERS,
 	ROOM_TTL,
-	type Seen,
 	STALE,
 	standings,
 } from "./rooms";
 
-const seen = (t: number, alive: boolean, at = 0): Seen => ({
-	snap: { t, score: 0, alive, x: 0, y: 0, hz: [] },
+const seen = (t: number, alive: boolean, at = 0) => ({
+	snap: { t, score: 0, alive },
 	at,
 });
 

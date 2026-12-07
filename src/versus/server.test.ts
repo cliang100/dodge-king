@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { handle } from "../../netlify/functions/versus";
+import { createGame } from "../game/game";
+import { type Frame, writeFrame } from "./frame";
 import { memoryStore } from "./memory-store";
-import type { Room, Snap } from "./rooms";
+import type { Room } from "./rooms";
 
 const post = (body: unknown) =>
 	new Request("http://x/api/versus", {
@@ -11,17 +13,14 @@ const post = (body: unknown) =>
 const json = async (res: Response) =>
 	(await res.json()) as {
 		room: Room;
-		seen: Record<string, { snap: Snap }>;
+		seen: Record<string, { snap: Frame }>;
 		error?: string;
 	};
-const snap = (t: number, alive = true): Snap => ({
-	t,
-	score: t * 10,
-	alive,
-	x: 1,
-	y: 2,
-	hz: [[0, 10, 20, 0.5]],
-});
+const snap = (t: number, alive = true): Frame => {
+	const game = createGame();
+	game.time = t;
+	return writeFrame(game, alive, "classic", []);
+};
 
 describe("versus function", () => {
 	it("puts quick-match players in the same room and starts a countdown at two", async () => {
