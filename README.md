@@ -6,7 +6,7 @@ A small browser arcade game. You're a king stuck in an arena: dodge whatever fli
 
 - **Survival**: endless. New hazards keep arriving (meteors from level 7, walls with one gap from level 9). Every 3 levels the game pauses and you pick one of three run-only powers (faster feet, a shield now, double coins, a second life...).
 - **Campaign**: a 6-floor roguelike dungeon. Each floor is a few connected rooms; fight rooms lock their doors until you survive or collect enough coins. Find the loot room's chest, risk a harder side room for more gold, and take the stairs in the exit room to pick a power and go deeper. The Stone Golem (floor 3) and the Bat Queen (floor 6) guard the stairs, have intro cutscenes and their own music, and can only be hurt by grabbing the blue crystals that appear.
-- **Versus**: up to 4 players start together on the same seed; whoever survives longest wins. Your opponent's arena plays in the corner, and once you're out you spectate. Quick match, or a private room with a 4-letter code. Upgrades are off in versus.
+- **Versus**: up to 4 players start together on the same seed; whoever survives longest wins. Opponents' games play live beside your arena (above it on a phone held upright), drawn exactly as they see them, and once you're out you spectate full size (Tab or tap to switch, or click a view). Quick match, or a private room with a 4-letter code. Upgrades are off in versus.
 
 ## Progression
 
@@ -61,14 +61,14 @@ The leaderboard, versus rooms, invites and feedback run as Netlify Functions (`n
 
 **Accounts** (name and password) save the profile on the server, and only signed-in players can post to the leaderboard, under their account name. Passwords are hashed with PBKDF2 (600k rounds); sessions are signed tokens that last 90 days; 5 wrong passwords lock an account for 5 minutes. Accounts need a `SESSION_SECRET` environment variable in Netlify (Site configuration > Environment variables), a long random string such as the output of `openssl rand -base64 32`. Without it, sign-in replies "Accounts aren't set up". Changing it signs everyone out.
 
-**Anti-cheat.** The game never reports a score. Starting a survival run gets a signed run ticket holding the run's seed; the game steps its rules at a fixed 120 Hz and records the inputs (direction, dash, power picks) each tick. Saving a score sends that recording, and the server plays the run back from the seed and saves the score it gets. A ticket works once, for an hour, only for its own player, and a run can't last longer than the time since its ticket or use upgrades the account doesn't own. Versus rejects survival times longer than the match has been running. Moderation is still there for anything that gets through (a bot that really plays, for example): set an `ADMIN_KEY` environment variable in Netlify (another `openssl rand -base64 32`), then remove a name from the board, and optionally ban the account from posting, with:
+**Anti-cheat.** The game never reports a score. Starting a survival run gets a signed run ticket holding the run's seed; the game steps its rules at a fixed 120 Hz and records the inputs (direction, dash, power picks) each tick. Saving a score sends that recording, and the server plays the run back from the seed and saves the score it gets. A ticket works once, for an hour, only for its own player, and a run can't last longer than the time since its ticket or use upgrades the account doesn't own. Versus rejects survival times longer than the match has been running, and counts a player out if their game falls 5 s behind the match clock (slow motion). Moderation is still there for anything that gets through (a bot that really plays, for example): set an `ADMIN_KEY` environment variable in Netlify (another `openssl rand -base64 32`), then remove a name from the board, and optionally ban the account from posting, with:
 
 ```sh
 curl -X DELETE https://dodge-king.netlify.app/api/scores \
   -H "x-admin-key: <ADMIN_KEY>" -d '{"name": "cheater", "ban": true}'
 ```
 
-Versus syncs by polling (each player posts a small snapshot every 0.4 s). That's fine for a handful of matches at once; a WebSocket server is the upgrade if it gets busy.
+Versus players link to each other directly over WebRTC during the lobby countdown (the versus function passes the connection offers along) and send their whole game 20 times a second. The function also keeps the standings and relays each player's game every 0.4 s, which is what you see (marked "delayed") if a direct link can't be made. There's no TURN server, so players behind strict firewalls get the delayed view; add one if that turns out to be common.
 
 ## Not done yet
 
