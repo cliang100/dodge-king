@@ -118,10 +118,18 @@ export function rivalView(
 	};
 }
 
-/** `direct` says whose frames arrive live; the rest are marked as delayed. */
-export function drawRivals(base: View, direct: (id: string) => boolean) {
+/**
+ * `direct` says whose frames arrive live; the rest are marked as delayed. `watched` is the
+ * one shown full size while spectating, if any.
+ */
+export function drawRivals(
+	base: View,
+	direct: (id: string) => boolean,
+	watched?: Rival,
+) {
 	for (const r of rivals) {
 		const { canvas, frame, state } = r;
+		canvas.parentElement?.classList.toggle("watched", r === watched);
 		const ctx = canvas.getContext("2d");
 		if (!ctx) continue;
 		const scale = (canvas.clientWidth / WIDTH) * devicePixelRatio;

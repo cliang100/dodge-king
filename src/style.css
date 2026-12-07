@@ -79,6 +79,10 @@ body.versus #stage {
 	aspect-ratio: 4 / 3;
 }
 
+.rival.watched {
+	border-color: #ffb627;
+}
+
 .rival span {
 	padding: 4px 6px;
 	overflow: hidden;

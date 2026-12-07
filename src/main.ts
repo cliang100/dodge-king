@@ -933,6 +933,7 @@ function frame(now: number) {
 		fx,
 		clock: now / 1000,
 	};
+	const target = screen === "spectate" ? watched() : undefined;
 	if (match) {
 		peers?.update(
 			match.room.members.map((m) => m.id),
@@ -944,9 +945,8 @@ function frame(now: number) {
 			if (id !== profile.id && (!peers?.connected(id) || !seen.snap.alive))
 				receive(id, seen.snap);
 		stepRivals(dt);
-		drawRivals(view, (id) => !!peers?.connected(id));
+		drawRivals(view, (id) => !!peers?.connected(id), target);
 	}
-	const target = screen === "spectate" ? watched() : undefined;
 	draw(
 		ctx,
 		target?.frame && target.state
