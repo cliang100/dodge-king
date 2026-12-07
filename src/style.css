@@ -454,9 +454,33 @@ kbd {
 	}
 }
 
+.panel [tabindex="-1"]:focus {
+	outline: none;
+}
+
+/* Cards fill up while they're still ignoring input, then light up when they can be picked. */
+.cards.arming .card {
+	background:
+		linear-gradient(to top, #ffb627 50%, #8a6a2a 50%) bottom / 100% 200%;
+	animation:
+		deal 0.35s ease-out backwards,
+		arm 0.9s linear forwards;
+	cursor: wait;
+}
+
+@keyframes arm {
+	from {
+		background-position: top;
+	}
+	to {
+		background-position: bottom;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.toast,
 	.choice .card,
+	.cards.arming .card,
 	.list-row.bought,
 	.list-row.bought .level-bar > span {
 		animation: none;

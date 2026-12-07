@@ -95,7 +95,7 @@ layer.addEventListener("keydown", (e) => {
 		ArrowLeft: -1,
 		KeyA: -1,
 	}[e.code];
-	const card = /^Digit([1-9])$/.exec(e.code)?.[1];
+	const card = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
 	if (card)
 		layer.querySelectorAll<HTMLElement>(".card")[Number(card) - 1]?.click();
 	if (step) {

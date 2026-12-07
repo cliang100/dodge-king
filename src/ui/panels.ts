@@ -162,16 +162,46 @@ export function resultsPanel(v: ResultsView) {
 	);
 }
 
+/** Cards ignore input this long, so a dash pressed as they appear doesn't pick one. */
+const ARM_MS = 900;
+
 export function choicePanel(
 	level: number,
 	owned: PerkId[],
 	perks: PerkId[],
 	onPick: (perk: PerkId) => void,
 ) {
+	let armed = false;
+	const cards = h(
+		"div",
+		{ class: "cards arming" },
+		...perks.map((perk, i) =>
+			button(
+				h(
+					"span",
+					{},
+					h("kbd", {}, String(i + 1)),
+					h("strong", {}, PERKS[perk].name),
+					h("span", { class: "card-text" }, PERKS[perk].text),
+				),
+				() => armed && onPick(perk),
+				{ class: "card" },
+			),
+		),
+	);
+	setTimeout(() => {
+		armed = true;
+		cards.classList.remove("arming");
+	}, ARM_MS);
 	return h(
 		"div",
 		{ class: "panel wide choice" },
-		h("h2", {}, `Level ${level}: choose a power`),
+		// Focus sits on the title, not a card, so Space and Enter can't pick by accident.
+		h(
+			"h2",
+			{ tabIndex: -1, autofocus: true },
+			`Level ${level}: choose a power`,
+		),
 		h(
 			"p",
 			{ class: "dim" },
@@ -179,22 +209,7 @@ export function choicePanel(
 				? `Yours so far: ${perkSummary(owned)}`
 				: "Powers stack and last until this run ends.",
 		),
-		h(
-			"div",
-			{ class: "cards" },
-			...perks.map((perk, i) =>
-				button(
-					h(
-						"span",
-						{},
-						h("kbd", {}, String(i + 1)),
-						h("strong", {}, PERKS[perk].name),
-						h("span", { class: "card-text" }, PERKS[perk].text),
-					),
-					() => onPick(perk),
-					{ class: "card" },
-				),
-			),
-		),
+		cards,
+		h("p", { class: "dim" }, "Click, tap, or press 1-3"),
 	);
 }
