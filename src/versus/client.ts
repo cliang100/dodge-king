@@ -1,6 +1,5 @@
 import { type GameState, scoreOf } from "../game/game";
 import type { HazardKind } from "../game/hazards";
-import type { Rng } from "../game/world";
 import type { Room, Seen, Snap } from "./rooms";
 
 export const KINDS: HazardKind[] = [
@@ -56,18 +55,6 @@ export function leave(room: string, id: string) {
 		body: JSON.stringify({ action: "leave", room, id }),
 		keepalive: true,
 	}).catch(() => {});
-}
-
-/** Same seed, same hazard rolls for everyone in the room. */
-export function seeded(seed: number): Rng {
-	let a = seed >>> 0;
-	return () => {
-		a = (a + 0x6d2b79f5) >>> 0;
-		let t = a;
-		t = Math.imul(t ^ (t >>> 15), t | 1);
-		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
 }
 
 export function toSnap(s: GameState, alive: boolean): Snap {

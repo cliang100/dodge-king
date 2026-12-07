@@ -27,7 +27,7 @@ import {
 	update,
 } from "./game/game";
 import type { PerkId } from "./game/perks";
-import { HEIGHT, type Rng, WIDTH } from "./game/world";
+import { HEIGHT, type Rng, seeded, WIDTH } from "./game/world";
 import { bindInput, toWorld } from "./input/input";
 import {
 	clearPendingScore,
@@ -78,7 +78,6 @@ import {
 	type Match,
 	poll,
 	SEND_EVERY,
-	seeded,
 	send,
 	toSnap,
 } from "./versus/client";
