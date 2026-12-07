@@ -29,6 +29,7 @@ import {
 	update,
 } from "./game/game";
 import type { PerkId } from "./game/perks";
+import { newReplay, quantize, type Replay, record } from "./game/replay";
 import { HEIGHT, type Rng, seeded, WIDTH } from "./game/world";
 import { bindInput, toWorld } from "./input/input";
 import {
@@ -113,7 +114,9 @@ let deathTimer = 0;
 
 const NAME_KEY = "dodge-king:name";
 let match: Match | null = null;
-let matchRng: Rng | undefined;
+let runRng: Rng | undefined;
+/** The survival run's inputs, for the server to replay when the score is saved. */
+let replay: Replay | null = null;
 let syncTimer = 0;
 let syncing = false;
 let watching = 0;
@@ -378,7 +381,7 @@ async function findMatch(
 function leaveMatch() {
 	if (match) leave(match.room.id, profile.id);
 	match = null;
-	matchRng = undefined;
+	runRng = undefined;
 }
 
 /** Server time, from our clock plus the measured offset. */
@@ -433,7 +436,8 @@ function sync(dt: number, request: () => Promise<Match>, every = SEND_EVERY) {
 function startVersus() {
 	if (!match) return;
 	game = createGame();
-	matchRng = seeded(match.room.seed);
+	runRng = seeded(match.room.seed);
+	replay = null;
 	watching = 0;
 	begin();
 }
@@ -645,11 +649,16 @@ function flushInput() {
 
 function startSurvival() {
 	game = createGame({ upgrades: profile.upgrades, perks: true });
-	startRun();
+	const seed = Math.floor(Math.random() * 2 ** 31);
+	runRng = seeded(seed);
+	replay = newReplay(profile.upgrades);
+	startRun(seed);
 	begin();
 }
 
 function startDungeon() {
+	runRng = undefined;
+	replay = null;
 	game = createGame({
 		upgrades: profile.upgrades,
 		floor: makeFloor(1, Math.random),
@@ -711,6 +720,7 @@ function resume() {
 
 function pick(perk: PerkId) {
 	choosePerk(game, perk);
+	replay?.picks.push(perk);
 	hide();
 	flushInput();
 }
@@ -780,7 +790,7 @@ function finishRun() {
 		),
 		goMenu,
 	);
-	if (!dungeon) offerScore(run.score, () => screen === "over");
+	if (replay) offerScore(run.score, replay, () => screen === "over");
 }
 
 function onEvent(event: GameEvent) {
@@ -826,9 +836,10 @@ function step(dt: number) {
 		!game.won
 	) {
 		tickTime -= TICK;
-		const input = { dx, dy, dash: dashQueued };
+		const input = quantize({ dx, dy, dash: dashQueued });
 		dashQueued = false;
-		for (const event of update(game, input, TICK, matchRng)) onEvent(event);
+		if (replay) record(replay, input);
+		for (const event of update(game, input, TICK, runRng)) onEvent(event);
 	}
 }
 

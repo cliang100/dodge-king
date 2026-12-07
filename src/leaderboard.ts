@@ -1,4 +1,5 @@
 import { currentSession } from "./account";
+import type { Replay } from "./game/replay";
 import { qualifies, type Score } from "./scores";
 
 function find<T extends Element>(selector: string): T {
@@ -15,16 +16,17 @@ const status = find<HTMLElement>("#status");
 
 let pending = 0;
 let ticket: string | null = null;
+let replay: Replay | null = null;
 
-/** Gets the server's proof of when this run started; without it the score can't be saved. */
-export function startRun() {
+/** Gets the server's signed note of when this run started and its seed; without it the score can't be saved. */
+export function startRun(seed: number) {
 	ticket = null;
 	const token = currentSession()?.token;
 	if (!token) return;
 	fetch("/api/scores", {
 		method: "POST",
 		headers: { authorization: `Bearer ${token}` },
-		body: JSON.stringify({ action: "start" }),
+		body: JSON.stringify({ action: "start", seed }),
 	})
 		.then((res) => (res.ok ? res.json() : null))
 		.then((data: { ticket?: string } | null) => {
@@ -35,16 +37,16 @@ export function startRun() {
 		});
 }
 
-/** Reads the board, or posts `score` under the signed-in account's name. */
-async function request(score?: number): Promise<Score[]> {
+/** Reads the board, or sends the run for the server to replay and score under the signed-in account. */
+async function request(post = false): Promise<Score[]> {
 	const token = currentSession()?.token;
 	const res = await fetch(
 		"/api/scores",
-		score !== undefined && token
+		post && token
 			? {
 					method: "POST",
 					headers: { authorization: `Bearer ${token}` },
-					body: JSON.stringify({ score, ticket }),
+					body: JSON.stringify({ ticket, replay }),
 				}
 			: undefined,
 	);
@@ -91,11 +93,17 @@ export async function openLeaderboard() {
 
 export function clearPendingScore() {
 	pending = 0;
+	replay = null;
 }
 
-/** Asks for a name if the score makes the board and the player is still on the game over screen. */
-export async function offerScore(score: number, stillOver: () => boolean) {
+/** Offers to save the run if its score makes the board and the player is still on the game over screen. */
+export async function offerScore(
+	score: number,
+	run: Replay,
+	stillOver: () => boolean,
+) {
 	pending = score;
+	replay = run;
 	try {
 		const scores = await request();
 		if (!qualifies(scores, score) || !stillOver() || dialog.open) return;
@@ -111,7 +119,7 @@ form.addEventListener("submit", async (e) => {
 	e.preventDefault();
 	saveButton.disabled = true;
 	try {
-		const scores = await request(pending);
+		const scores = await request(true);
 		pending = 0;
 		render(scores);
 		find<HTMLButtonElement>("#close").focus();
