@@ -46,6 +46,10 @@ export interface View {
 	touch: boolean;
 	fx: Effects;
 	clock: number;
+	/** Set when drawing an opponent's game: their name replaces the best score, and no buttons. */
+	watching?: string;
+	/** A small opponent view: no HUD, it would be too small to read. */
+	thumb?: boolean;
 }
 
 const COLORS = {
@@ -376,7 +380,7 @@ function drawHud(ctx: CanvasRenderingContext2D, v: View) {
 		else text(ctx, `${d.found} gold found`, WIDTH - 16, 14, 18, COLORS.coin);
 		drawMinimap(ctx, v.game);
 	} else {
-		text(ctx, `Best ${v.best}`, WIDTH - 16, 14, 20);
+		text(ctx, v.watching ?? `Best ${v.best}`, WIDTH - 16, 14, 20);
 		drawLevelBar(ctx, v.game);
 	}
 
@@ -622,7 +626,7 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 		ctx.fillRect(0, 0, WIDTH, HEIGHT);
 		ctx.globalAlpha = 1;
 	}
-	if (v.screen !== "menu" && v.screen !== "lobby") drawHud(ctx, v);
+	if (v.screen !== "menu" && v.screen !== "lobby" && !v.thumb) drawHud(ctx, v);
 	if (v.fx.banner > 0) {
 		const label = game.dungeon
 			? `FLOOR ${game.dungeon.floor.depth}`
@@ -632,7 +636,7 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 
 	if (v.screen === "menu") drawTitle(ctx, v);
 	else if (["paused", "over", "lobby"].includes(v.screen)) drawOverlay(ctx);
-	drawButtons(ctx, v);
+	if (!v.watching) drawButtons(ctx, v);
 }
 
 function drawTitle(ctx: CanvasRenderingContext2D, v: View) {
