@@ -1,15 +1,14 @@
 import { getStore } from "@netlify/blobs";
 import { change, type Store } from "../../src/blobs";
+import { TICK } from "../../src/game/game";
+import { parseReplay, play, ticksIn } from "../../src/game/replay";
 import { nameKey } from "../../src/meta/account";
-import {
-	addScore,
-	maxScoreFor,
-	parseScore,
-	type Score,
-} from "../../src/scores";
+import type { UpgradeId } from "../../src/meta/economy";
+import { addScore, parseScore, type Score } from "../../src/scores";
 import {
 	adminKey,
 	bearer,
+	isSeed,
 	readRunTicket,
 	readToken,
 	sameSecret,
@@ -93,19 +92,33 @@ export async function handle(
 	if (!account) return bad("Sign in to save scores", 401);
 	if (account.banned) return bad("This account can't post scores", 403);
 
-	if (body.action === "start")
-		return Response.json({ ticket: await signRunTicket(user, secret, now) });
+	if (body.action === "start") {
+		if (!isSeed(body.seed)) return bad("Invalid seed");
+		return Response.json({
+			ticket: await signRunTicket(user, body.seed, secret, now),
+		});
+	}
 
-	// shortcut: the score is still reported by the client; the ticket only rules out scores
-	// too big for the time since the run started. Replay checks if it ever gets competitive.
-	const entry = parseScore({ name: account.name, score: body.score });
-	if (!entry) return bad("Invalid score");
 	const ticket = await readRunTicket(body.ticket, secret);
 	const age = now - (ticket?.startedAt ?? 0);
 	if (!ticket || ticket.user !== user || age < 0 || age > TICKET_MS)
 		return bad("Start a new run to save a score");
-	if (entry.score > maxScoreFor(age / 1000 + SLACK_S))
-		return bad("Invalid score");
+	if (ticket.startedAt <= (account.lastRun ?? Number.NEGATIVE_INFINITY))
+		return bad("That run's score is already saved");
+	// The score comes from playing the run back here, never from the client. A run can't
+	// have lasted longer than the time since its ticket, nor used upgrades it doesn't own.
+	const replay = parseReplay(body.replay);
+	if (!replay) return bad("Invalid run");
+	if (ticksIn(replay) * TICK > age / 1000 + SLACK_S) return bad("Invalid run");
+	const owned = account.profile.upgrades;
+	const ids = Object.keys(replay.upgrades) as UpgradeId[];
+	if (ids.some((id) => replay.upgrades[id] > (owned[id] ?? 0)))
+		return bad("Invalid run");
+	const entry = parseScore({
+		name: account.name,
+		score: play(replay, ticket.seed).score,
+	});
+	if (!entry) return bad("Invalid score");
 
 	try {
 		// One post per run: the ticket must be newer than the last one used.

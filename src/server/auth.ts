@@ -112,19 +112,29 @@ export async function readToken(
 	return typeof u === "string" && typeof e === "number" && e > now ? u : null;
 }
 
-/** Proof of when a survival run started, so the server can tell how long it could have lasted. */
-export const signRunTicket = (user: string, secret: string, now: number) =>
-	seal({ k: "run", u: user, r: now }, secret);
+/** Proof of when a survival run started and its seed, so the server can replay it. */
+export const signRunTicket = (
+	user: string,
+	seed: number,
+	secret: string,
+	now: number,
+) => seal({ k: "run", u: user, r: now, s: seed }, secret);
 
-/** Who started the run and when, or null if the ticket is forged or malformed. */
+/** Who started the run, when, and its seed, or null if the ticket is forged or malformed. */
 export async function readRunTicket(ticket: unknown, secret: string) {
 	if (typeof ticket !== "string") return null;
 	const data = await unseal(ticket, secret);
-	const { k, u, r } = data ?? {};
-	return k === "run" && typeof u === "string" && typeof r === "number"
-		? { user: u, startedAt: r }
+	const { k, u, r, s } = data ?? {};
+	return k === "run" &&
+		typeof u === "string" &&
+		typeof r === "number" &&
+		isSeed(s)
+		? { user: u, startedAt: r, seed: s }
 		: null;
 }
+
+export const isSeed = (v: unknown): v is number =>
+	Number.isInteger(v) && (v as number) >= 0 && (v as number) < 2 ** 31;
 
 /** Compares secrets without the time taken hinting at how much matched. */
 export async function sameSecret(a: string, b: string) {
