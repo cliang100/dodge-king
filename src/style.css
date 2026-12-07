@@ -388,6 +388,11 @@ kbd {
 	vertical-align: middle;
 }
 
+.card .icon {
+	align-self: center;
+	width: 2.4em;
+}
+
 .list-row > .icon {
 	width: 2.2em;
 }

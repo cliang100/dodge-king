@@ -1,6 +1,6 @@
 import { PERKS, type PerkId, perkSummary } from "../game/perks";
 import type { RunResult } from "../meta/profile";
-import { iconUrl } from "../render/icons";
+import { iconUrl, PERK_ICONS } from "../render/icons";
 import type { Sprite } from "../render/sprites";
 import { button, h } from "./ui";
 
@@ -181,6 +181,7 @@ export function choicePanel(
 					"span",
 					{},
 					h("kbd", {}, String(i + 1)),
+					icon(PERK_ICONS[perk]),
 					h("strong", {}, PERKS[perk].name),
 					h("span", { class: "card-text" }, PERKS[perk].text),
 				),
