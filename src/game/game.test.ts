@@ -8,6 +8,7 @@ import {
 } from "./dungeon";
 import {
 	choosePerk,
+	coast,
 	createGame,
 	DASH_COOLDOWN,
 	dashMax,
@@ -638,5 +639,28 @@ describe("hazards", () => {
 		expect(
 			isAlive({ kind: "arrow", x: 100, y: 100, r: 5, vx: 0, vy: 0, ttl: 0 }),
 		).toBe(false);
+	});
+
+	it("coasts a copy of a game along without spawning or hitting", () => {
+		const s = createGame();
+		s.player.moving = true;
+		s.player.dir = { x: 1, y: 0 };
+		const x = s.player.x;
+		s.hazards.push({
+			kind: "arrow",
+			x: x + 30,
+			y: s.player.y,
+			r: 5,
+			vx: -100,
+			vy: 0,
+			ttl: 5,
+		});
+		s.pickups.push({ kind: "coin", x: 50, y: 50, r: 10, ttl: 3 });
+		coast(s, 0.1);
+		expect(s.player.x).toBeCloseTo(x + 26, 5);
+		expect(s.hazards[0]?.x).toBeCloseTo(x + 20, 5);
+		expect(s.pickups[0]?.ttl).toBeCloseTo(2.9, 5);
+		expect(s.hazards).toHaveLength(1);
+		expect(s.warnings).toHaveLength(0);
 	});
 });

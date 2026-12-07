@@ -500,6 +500,29 @@ function collect(s: GameState, p: Pickup): GameEvent {
 	return event;
 }
 
+const STILL: Input = { dx: 0, dy: 0, dash: false };
+
+/**
+ * Moves the king along his heading and hazards along their paths, with no spawns, pickups or
+ * hits: keeps an opponent's view moving smoothly between the frames they send.
+ */
+export function coast(s: GameState, dt: number) {
+	const p = s.player;
+	s.time += dt;
+	movePlayer(
+		s,
+		p.moving ? { dx: p.dir.x, dy: p.dir.y, dash: false } : STILL,
+		dt,
+	);
+	const worldDt = s.slow > 0 ? dt * slowFactor(s) : dt;
+	for (const h of s.hazards) moveHazard(h, p, s.level, worldDt * hazardPace(s));
+	for (const w of s.warnings) w.delay = Math.max(0, w.delay - worldDt);
+	for (const k of s.pickups) k.ttl -= dt;
+	s.magnet = Math.max(0, s.magnet - dt);
+	s.slow = Math.max(0, s.slow - dt);
+	s.comboTimer = Math.max(0, s.comboTimer - dt);
+}
+
 export function update(
 	s: GameState,
 	input: Input,

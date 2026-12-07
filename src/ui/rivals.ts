@@ -1,6 +1,6 @@
 // Opponents' games beside the arena (below it on portrait screens), each drawn by the game's
 // own renderer from the frames that player sends, so nothing covers your own arena.
-import type { GameState } from "../game/game";
+import { coast, type GameState } from "../game/game";
 import { HEIGHT, WIDTH } from "../game/world";
 import { SKINS } from "../meta/economy";
 import { draw, type View } from "../render/draw";
@@ -90,7 +90,10 @@ export function receive(id: string, frame: Frame) {
 }
 
 export function stepRivals(dt: number) {
-	for (const r of rivals) stepEffects(r.fx, dt);
+	for (const r of rivals) {
+		stepEffects(r.fx, dt);
+		if (r.state && r.frame?.alive) coast(r.state, dt);
+	}
 }
 
 export const skinOf = (id: string) => {
