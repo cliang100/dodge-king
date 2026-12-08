@@ -11,13 +11,14 @@ import type { GameState, Pickup, PowerUp, Warning } from "../game/game";
 import {
 	dashMax,
 	goalProgress,
+	LEVEL_TIME,
 	magnetRange,
 	scoreOf,
 	squireAt,
 	WARNING_TIME,
 } from "../game/game";
 import { type Hazard, WALL_GAP } from "../game/hazards";
-import { perkSummary } from "../game/perks";
+import { CHOICE_EVERY, perkSummary } from "../game/perks";
 import { type Circle, HEIGHT, WIDTH } from "../game/world";
 import { drawButtons } from "./buttons";
 import { BANNER_TIME, type Effects, FADE_TIME, FLASH_TIME } from "./effects";
@@ -45,6 +46,10 @@ export interface View {
 	touch: boolean;
 	fx: Effects;
 	clock: number;
+	/** Set when drawing an opponent's game: their name replaces the best score, and no buttons. */
+	watching?: string;
+	/** A small opponent view: no HUD, it would be too small to read. */
+	thumb?: boolean;
 }
 
 const COLORS = {
@@ -374,7 +379,10 @@ function drawHud(ctx: CanvasRenderingContext2D, v: View) {
 		if (isLocked(d.room)) drawGoal(ctx, v.game);
 		else text(ctx, `${d.found} gold found`, WIDTH - 16, 14, 18, COLORS.coin);
 		drawMinimap(ctx, v.game);
-	} else text(ctx, `Best ${v.best}`, WIDTH - 16, 14, 20);
+	} else {
+		text(ctx, v.watching ?? `Best ${v.best}`, WIDTH - 16, 14, 20);
+		drawLevelBar(ctx, v.game);
+	}
 
 	const timers: [string, number, string][] = [
 		["MAGNET", v.game.magnet, COLORS.magnet],
@@ -410,6 +418,40 @@ function bar(
 	ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
 	ctx.fillStyle = color;
 	ctx.fillRect(x, y, w * fill, h);
+}
+
+const PICK_WARNING = 3;
+
+/** Time to the next level, in gold when that level brings a power pick. */
+function drawLevelBar(ctx: CanvasRenderingContext2D, s: GameState) {
+	const into = s.time - (s.level - 1) * LEVEL_TIME;
+	const pick = s.offerPerks && (s.level + 1) % CHOICE_EVERY === 0;
+	const w = 120;
+	bar(
+		ctx,
+		WIDTH / 2 - w / 2,
+		42,
+		w,
+		4,
+		into / LEVEL_TIME,
+		pick ? COLORS.crown : COLORS.dim,
+	);
+	const left = LEVEL_TIME - into;
+	if (!pick) return;
+	ctx.textAlign = "center";
+	if (left > PICK_WARNING) {
+		text(ctx, "power pick next", WIDTH / 2, 52, 12, COLORS.crown);
+		return;
+	}
+	const pulse = 1 + (left % 1) * 0.3;
+	text(
+		ctx,
+		`POWER PICK IN ${Math.ceil(left)}`,
+		WIDTH / 2,
+		52,
+		18 * pulse,
+		COLORS.crown,
+	);
 }
 
 function drawGoal(ctx: CanvasRenderingContext2D, s: GameState) {
@@ -584,7 +626,7 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 		ctx.fillRect(0, 0, WIDTH, HEIGHT);
 		ctx.globalAlpha = 1;
 	}
-	if (v.screen !== "menu" && v.screen !== "lobby") drawHud(ctx, v);
+	if (v.screen !== "menu" && v.screen !== "lobby" && !v.thumb) drawHud(ctx, v);
 	if (v.fx.banner > 0) {
 		const label = game.dungeon
 			? `FLOOR ${game.dungeon.floor.depth}`
@@ -594,7 +636,7 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 
 	if (v.screen === "menu") drawTitle(ctx, v);
 	else if (["paused", "over", "lobby"].includes(v.screen)) drawOverlay(ctx);
-	drawButtons(ctx, v);
+	if (!v.watching) drawButtons(ctx, v);
 }
 
 function drawTitle(ctx: CanvasRenderingContext2D, v: View) {

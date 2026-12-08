@@ -4,15 +4,15 @@ import {
 	createRoom,
 	isOpen,
 	isOver,
+	MAX_LAG,
 	MAX_PLAYERS,
 	ROOM_TTL,
-	type Seen,
 	STALE,
 	standings,
 } from "./rooms";
 
-const seen = (t: number, alive: boolean, at = 0): Seen => ({
-	snap: { t, score: 0, alive, x: 0, y: 0, hz: [] },
+const seen = (t: number, alive: boolean, at = 0) => ({
+	snap: { t, score: 0, alive },
 	at,
 });
 
@@ -48,6 +48,21 @@ describe("rooms", () => {
 		room = { ...room, startAt: 1000 };
 		expect(standings(room, {}, 2000).every((s) => s.alive)).toBe(true);
 		expect(standings(room, {}, 1000 + STALE).some((s) => s.alive)).toBe(false);
+	});
+
+	it("counts a player whose game falls behind the match clock as out", () => {
+		let room = createRoom("r", 0, () => 0.5);
+		for (const id of ["a", "b"])
+			room = addMember(room, { id, name: id, joined: 0 }, 0);
+		room = { ...room, startAt: 0 };
+		const at = 20_000;
+		const list = standings(
+			room,
+			{ a: seen(19, true, at), b: seen(19 - MAX_LAG, true, at) },
+			at,
+		);
+		expect(list.find((s) => s.id === "a")?.alive).toBe(true);
+		expect(list.find((s) => s.id === "b")?.alive).toBe(false);
 	});
 
 	it("ends once the last player standing outlasts everyone", () => {

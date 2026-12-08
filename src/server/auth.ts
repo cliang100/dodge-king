@@ -66,11 +66,9 @@ const hmacKey = (secret: string) =>
 		["sign", "verify"],
 	);
 
-/** A token naming the account, signed so it can't be forged, valid for 90 days. */
-export async function signToken(user: string, secret: string, now: number) {
-	const body = toB64(
-		text.encode(JSON.stringify({ u: user, e: now + TOKEN_DAYS * DAY_MS })),
-	);
+/** `body.signature`, where the signature proves this server made the body. */
+async function seal(data: object, secret: string) {
+	const body = toB64(text.encode(JSON.stringify(data)));
 	const sig = await crypto.subtle.sign(
 		"HMAC",
 		await hmacKey(secret),
@@ -79,12 +77,11 @@ export async function signToken(user: string, secret: string, now: number) {
 	return `${body}.${toB64(new Uint8Array(sig))}`;
 }
 
-/** The account a token belongs to, or null if it's forged, malformed or expired. */
-export async function readToken(
+/** The sealed data, or null if the token is forged or malformed. */
+async function unseal(
 	token: string | null,
 	secret: string,
-	now: number,
-): Promise<string | null> {
+): Promise<Record<string, unknown> | null> {
 	const [body, sig, extra] = token?.split(".") ?? [];
 	if (!body || !sig || extra !== undefined) return null;
 	try {
@@ -94,21 +91,74 @@ export async function readToken(
 			fromB64(sig) as BufferSource,
 			text.encode(body),
 		);
-		if (!ok) return null;
-		const { u, e } = JSON.parse(new TextDecoder().decode(fromB64(body)));
-		return typeof u === "string" && typeof e === "number" && e > now ? u : null;
+		return ok ? JSON.parse(new TextDecoder().decode(fromB64(body))) : null;
 	} catch {
 		return null;
 	}
 }
 
+/** A token naming the account, signed so it can't be forged, valid for 90 days. */
+export const signToken = (user: string, secret: string, now: number) =>
+	seal({ u: user, e: now + TOKEN_DAYS * DAY_MS }, secret);
+
+/** The account a token belongs to, or null if it's forged, malformed or expired. */
+export async function readToken(
+	token: string | null,
+	secret: string,
+	now: number,
+): Promise<string | null> {
+	const data = await unseal(token, secret);
+	const { u, e } = data ?? {};
+	return typeof u === "string" && typeof e === "number" && e > now ? u : null;
+}
+
+/** Proof of when a survival run started and its seed, so the server can replay it. */
+export const signRunTicket = (
+	user: string,
+	seed: number,
+	secret: string,
+	now: number,
+) => seal({ k: "run", u: user, r: now, s: seed }, secret);
+
+/** Who started the run, when, and its seed, or null if the ticket is forged or malformed. */
+export async function readRunTicket(ticket: unknown, secret: string) {
+	if (typeof ticket !== "string") return null;
+	const data = await unseal(ticket, secret);
+	const { k, u, r, s } = data ?? {};
+	return k === "run" &&
+		typeof u === "string" &&
+		typeof r === "number" &&
+		isSeed(s)
+		? { user: u, startedAt: r, seed: s }
+		: null;
+}
+
+export const isSeed = (v: unknown): v is number =>
+	Number.isInteger(v) && (v as number) >= 0 && (v as number) < 2 ** 31;
+
+/** Compares secrets without the time taken hinting at how much matched. */
+export async function sameSecret(a: string, b: string) {
+	const hash = async (s: string) =>
+		new Uint8Array(await crypto.subtle.digest("SHA-256", text.encode(s)));
+	const x = await hash(a);
+	const y = await hash(b);
+	let diff = 0;
+	for (let i = 0; i < x.length; i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+	return diff === 0;
+}
+
 export const bearer = (req: Request) =>
 	req.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1] ?? null;
 
-/** The session secret from the site's environment variables. */
-export const sessionSecret = () =>
+const env = (key: string) =>
 	(
 		globalThis as {
 			Netlify?: { env: { get(key: string): string | undefined } };
 		}
-	).Netlify?.env.get("SESSION_SECRET");
+	).Netlify?.env.get(key);
+
+/** The session secret from the site's environment variables. */
+export const sessionSecret = () => env("SESSION_SECRET");
+
+/** The key for removing scores and banning accounts; unset means nobody can. */
+export const adminKey = () => env("ADMIN_KEY");

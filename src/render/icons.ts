@@ -1,4 +1,5 @@
 // Small pixel icons for the HTML menus, drawn with the same palette as the game sprites.
+import type { PerkId } from "../game/perks";
 import type { UpgradeId } from "../meta/economy";
 import * as sprites from "./sprites";
 
@@ -120,6 +121,17 @@ export const UPGRADE_ICONS: Record<UpgradeId, sprites.Sprite> = {
 	slow: sprites.hourglass,
 	bomb: sprites.bomb,
 	dash: icons.dash,
+};
+
+export const PERK_ICONS: Record<PerkId, sprites.Sprite> = {
+	guard: sprites.shield,
+	swift: icons.dash,
+	quickDash: icons.dash,
+	goldRush: sprites.coin[0] as sprites.Sprite,
+	lucky: icons.rate,
+	bigMagnet: sprites.magnet,
+	heavyAir: sprites.hourglass,
+	secondWind: icons.survival,
 };
 
 const urls = new Map<sprites.Sprite, string>();

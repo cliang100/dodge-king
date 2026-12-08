@@ -1,5 +1,6 @@
 // Versus rooms: up to 4 players start together on the same seed, and whoever survives longest wins.
 // Pure rules shared by the server function and the client.
+import type { Frame } from "./frame";
 
 export const MAX_PLAYERS = 4;
 /** Countdown once a second player joins, so a third and fourth can still make it. */
@@ -8,19 +9,17 @@ export const START_DELAY = 6000;
 export const ROOM_TTL = 90_000;
 /** Players who stop sending state for this long count as out. */
 export const STALE = 6000;
+/**
+ * Seconds a player's game can fall behind the match clock. Further behind means it's running
+ * in slow motion (a struggling device, or throttled on purpose), so they count as out.
+ */
+export const MAX_LAG = 5;
 export const MAX_NAME = 12;
 
-/** Compact snapshot of a player's game for opponents to watch. */
-export interface Snap {
-	/** Seconds survived. */
-	t: number;
-	score: number;
-	alive: boolean;
-	/** King position, rounded. */
-	x: number;
-	y: number;
-	/** Hazards as [kind index, x, y, angle or vertical flag]. */
-	hz: [number, number, number, number][];
+/** A WebRTC offer or answer from one player to another, passed along by the server. */
+export interface Signal {
+	kind: "offer" | "answer";
+	sdp: string;
 }
 
 export interface Member {
@@ -39,8 +38,9 @@ export interface Room {
 	members: Member[];
 }
 
+/** A player's latest frame, and when the server got it. */
 export interface Seen {
-	snap: Snap;
+	snap: Frame;
 	at: number;
 }
 
@@ -95,33 +95,6 @@ export function removeMember(room: Room, id: string): Room {
 	};
 }
 
-export function parseSnap(value: unknown): Snap | null {
-	if (typeof value !== "object" || value === null) return null;
-	const s = value as Record<string, unknown>;
-	const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
-	if (
-		!num(s.t) ||
-		!num(s.score) ||
-		!num(s.x) ||
-		!num(s.y) ||
-		typeof s.alive !== "boolean"
-	)
-		return null;
-	if (!Array.isArray(s.hz) || s.hz.length > 80) return null;
-	const hz = s.hz.filter(
-		(h): h is [number, number, number, number] =>
-			Array.isArray(h) && h.length === 4 && h.every(num),
-	);
-	return {
-		t: s.t as number,
-		score: Math.floor(s.score as number),
-		alive: s.alive,
-		x: s.x as number,
-		y: s.y as number,
-		hz,
-	};
-}
-
 export interface Standing {
 	id: string;
 	name: string;
@@ -133,15 +106,19 @@ export interface Standing {
 /** Players ordered by time survived; anyone silent for too long counts as out. */
 export function standings(
 	room: Room,
-	seen: Record<string, Seen>,
+	seen: Record<
+		string,
+		{ snap: Pick<Frame, "t" | "score" | "alive">; at: number }
+	>,
 	now: number,
 ): Standing[] {
 	return room.members
 		.map((m) => {
 			const s = seen[m.id];
 			// Before a player's first update arrives, they get the same grace period from the start.
+			const lag = s ? (s.at - (room.startAt ?? s.at)) / 1000 - s.snap.t : 0;
 			const alive = s
-				? s.snap.alive && now - s.at < STALE
+				? s.snap.alive && now - s.at < STALE && lag < MAX_LAG
 				: now - (room.startAt ?? now) < STALE;
 			return {
 				id: m.id,

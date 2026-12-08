@@ -22,14 +22,22 @@ import { FLOORS, makeFloor } from "./game/dungeon";
 import {
 	choosePerk,
 	createGame,
+	type GameEvent,
 	LEVEL_TIME,
 	scoreOf,
+	TICK,
 	update,
 } from "./game/game";
 import type { PerkId } from "./game/perks";
-import { HEIGHT, type Rng, WIDTH } from "./game/world";
+import { newReplay, quantize, type Replay, record } from "./game/replay";
+import { HEIGHT, type Rng, seeded, WIDTH } from "./game/world";
 import { bindInput, toWorld } from "./input/input";
-import { clearPendingScore, offerScore, openLeaderboard } from "./leaderboard";
+import {
+	clearPendingScore,
+	offerScore,
+	openLeaderboard,
+	startRun,
+} from "./leaderboard";
 import { credentialsError } from "./meta/account";
 import { dayKey, type RunStats, SKINS, type UpgradeId } from "./meta/economy";
 import {
@@ -52,7 +60,6 @@ import { buttonAt } from "./render/buttons";
 import { draw, type Screen, text } from "./render/draw";
 import { createEffects, emit, stepEffects } from "./render/effects";
 import { icons } from "./render/icons";
-import { drawSnapshot } from "./render/spectate";
 import { king } from "./render/sprites";
 import { referralCount, reportReferral, sendFeedback } from "./social";
 import { load, save } from "./storage";
@@ -64,6 +71,15 @@ import {
 	pausePanel,
 	resultsPanel,
 } from "./ui/panels";
+import {
+	drawRivals,
+	hideRivals,
+	receive,
+	rivalList,
+	rivalView,
+	showRivals,
+	stepRivals,
+} from "./ui/rivals";
 import { accountPanel, invitePanel, ratePanel, shopPanel } from "./ui/social";
 import { hide, isOpen, show, toast } from "./ui/ui";
 import { lobbyPanel, standingsList, versusPanel } from "./ui/versus";
@@ -73,10 +89,11 @@ import {
 	type Match,
 	poll,
 	SEND_EVERY,
-	seeded,
 	send,
-	toSnap,
+	signal,
 } from "./versus/client";
+import { writeFrame } from "./versus/frame";
+import { createPeers, type Peers } from "./versus/peers";
 import { cleanName, isOver, PLACE_GOLD, standings } from "./versus/rooms";
 
 const MAX_DT = 0.05;
@@ -107,12 +124,23 @@ let deathTimer = 0;
 
 const NAME_KEY = "dodge-king:name";
 let match: Match | null = null;
-let matchRng: Rng | undefined;
+let runRng: Rng | undefined;
+/** The survival run's inputs, for the server to replay when the score is saved. */
+let replay: Replay | null = null;
 let syncTimer = 0;
 let syncing = false;
 let watching = 0;
+let peers: Peers | null = null;
+let peerTimer = 0;
+/** Game events since our last frame went out each way, so opponents see the same effects. */
+let peerEvents: GameEvent[] = [];
+let relayEvents: GameEvent[] = [];
+/** Frames go straight to other players this often, when the direct link works. */
+const PEER_EVERY = 1 / 20;
 let lobbyShown = "";
 let last = performance.now();
+let tickTime = 0;
+let dashQueued = false;
 const seenIntros = new Set<string>();
 const BOSS_DROP_SPEED = 320;
 
@@ -356,6 +384,12 @@ async function findMatch(
 	showVersus("Finding a room...", true);
 	try {
 		match = await join(profile.id, name, opts);
+		const roomId = match.room.id;
+		peers = createPeers(
+			profile.id,
+			(to, s) => signal(roomId, profile.id, to, s),
+			receive,
+		);
 		screen = "lobby";
 		lobbyShown = "";
 		syncTimer = 0;
@@ -370,7 +404,10 @@ async function findMatch(
 function leaveMatch() {
 	if (match) leave(match.room.id, profile.id);
 	match = null;
-	matchRng = undefined;
+	runRng = undefined;
+	peers?.close();
+	peers = null;
+	hideRivals();
 }
 
 /** Server time, from our clock plus the measured offset. */
@@ -400,7 +437,7 @@ function tickLobby(dt: number) {
 			},
 		);
 	}
-	sync(dt, () => poll(room.id), 1);
+	sync(dt, () => poll(room.id, profile.id), 1);
 }
 
 /** Runs `request` every `every` seconds, one at a time, and keeps the latest match state. */
@@ -425,10 +462,22 @@ function sync(dt: number, request: () => Promise<Match>, every = SEND_EVERY) {
 function startVersus() {
 	if (!match) return;
 	game = createGame();
-	matchRng = seeded(match.room.seed);
+	runRng = seeded(match.room.seed);
+	replay = null;
 	watching = 0;
+	peerEvents = [];
+	relayEvents = [];
+	showRivals(
+		match.room.members.filter((m) => m.id !== profile.id),
+		(i) => {
+			watching = i;
+		},
+	);
 	begin();
 }
+
+const myFrame = (alive: boolean, events: GameEvent[]) =>
+	writeFrame(game, alive, profile.skin, events.splice(0));
 
 const opponents = () =>
 	match
@@ -486,7 +535,12 @@ function finishVersus() {
 function tickVersus(dt: number) {
 	if (!match) return;
 	const roomId = match.room.id;
-	sync(dt, () => send(roomId, profile.id, toSnap(game, true)));
+	sync(dt, () => send(roomId, profile.id, myFrame(true, relayEvents)));
+	peerTimer -= dt;
+	if (peers && peerTimer <= 0) {
+		peerTimer = PEER_EVERY;
+		peers.send(myFrame(true, peerEvents));
+	}
 	const others = opponents();
 	if (others.length && others.every((s) => !s.alive && s.time < game.time)) {
 		game.won = true;
@@ -498,7 +552,7 @@ function tickVersus(dt: number) {
 function tickSpectate(dt: number) {
 	if (!match) return;
 	const roomId = match.room.id;
-	sync(dt, () => poll(roomId), 0.6);
+	sync(dt, () => poll(roomId, profile.id), 0.6);
 	const list = standings(match.room, match.seen, serverNow()).map((s) =>
 		s.id === profile.id ? { ...s, alive: false, time: game.time } : s,
 	);
@@ -506,10 +560,8 @@ function tickSpectate(dt: number) {
 }
 
 function watched() {
-	const list = opponents();
-	const target = list[watching % Math.max(1, list.length)];
-	const snap = target && match?.seen[target.id]?.snap;
-	return target && snap ? { name: target.name, snap } : null;
+	const list = rivalList();
+	return list[watching % Math.max(1, list.length)];
 }
 
 function showShop(status = "") {
@@ -628,12 +680,25 @@ function reportInvite() {
 		});
 }
 
+/** Drops input from before a menu or pause, so a stale key press doesn't carry into play. */
+function flushInput() {
+	readInput();
+	dashQueued = false;
+	tickTime = 0;
+}
+
 function startSurvival() {
 	game = createGame({ upgrades: profile.upgrades, perks: true });
+	const seed = Math.floor(Math.random() * 2 ** 31);
+	runRng = seeded(seed);
+	replay = newReplay(profile.upgrades);
+	startRun(seed);
 	begin();
 }
 
 function startDungeon() {
+	runRng = undefined;
+	replay = null;
 	game = createGame({
 		upgrades: profile.upgrades,
 		floor: makeFloor(1, Math.random),
@@ -642,7 +707,7 @@ function startDungeon() {
 }
 
 function begin() {
-	readInput();
+	flushInput();
 	hide();
 	clearPendingScore();
 	setTempo(1);
@@ -661,7 +726,7 @@ function meetBoss(boss: Boss) {
 	screen = "intro";
 	stopMusic();
 	boss.y = -boss.r * 2;
-	readInput();
+	flushInput();
 	show(
 		introPanel(stats.name, stats.intro, () => babble(stats.voice), fight),
 		fight,
@@ -670,7 +735,7 @@ function meetBoss(boss: Boss) {
 
 function fight() {
 	hide();
-	readInput();
+	flushInput();
 	if (game.boss) game.boss.y = BOSS_Y;
 	screen = "playing";
 	playSound("start");
@@ -688,15 +753,16 @@ function pause() {
 function resume() {
 	if (screen !== "paused") return;
 	hide();
-	readInput();
+	flushInput();
 	screen = "playing";
 	music(game.boss?.id ?? "game", false);
 }
 
 function pick(perk: PerkId) {
 	choosePerk(game, perk);
+	replay?.picks.push(perk);
 	hide();
-	readInput();
+	flushInput();
 }
 
 function gameOver() {
@@ -764,42 +830,69 @@ function finishRun() {
 		),
 		goMenu,
 	);
-	if (!dungeon) offerScore(run.score, () => screen === "over");
+	if (replay) offerScore(run.score, replay, () => screen === "over");
+}
+
+function onEvent(event: GameEvent) {
+	// A boss room's clear jingle would talk over the victory fanfare.
+	const bossClear =
+		event.type === "clear" && game.dungeon?.room.goal?.kind === "boss";
+	if (!bossClear) playSound(event.type, event.combo);
+	emit(fx, event);
+	if (match) {
+		peerEvents.push(event);
+		relayEvents.push(event);
+	}
+	if (event.type === "level") setTempo(game.level);
+	if (event.type === "boss" && game.boss) meetBoss(game.boss);
+	// The fanfare plays over silence; the floor music comes back on the stairs.
+	if (event.type === "bossDown") stopMusic();
+	if (event.type === "floor") music("game", false);
+	if (event.type === "choice" && game.choice)
+		show(choicePanel(game.level, game.perks, game.choice, pick));
+	if (event.type === "hit") {
+		gameOver();
+		if (match) {
+			const roomId = match.room.id;
+			peers?.send(myFrame(false, peerEvents));
+			void send(roomId, profile.id, myFrame(false, relayEvents))
+				.then((next) => {
+					if (match?.room.id === roomId) match = next;
+				})
+				.catch(() => {});
+		}
+	}
+	if (event.type === "win") {
+		stopMusic();
+		deathTimer = DEATH_TIME * 1.5;
+	}
+}
+
+/** The rules run in fixed ticks, so a run plays out the same wherever it's replayed. */
+function step(dt: number) {
+	const { dx, dy, dash } = readInput();
+	// A dash pressed on a frame too short for a tick waits for the next one.
+	dashQueued ||= dash;
+	tickTime += dt;
+	while (
+		tickTime >= TICK &&
+		screen === "playing" &&
+		!game.choice &&
+		!game.won
+	) {
+		tickTime -= TICK;
+		const input = quantize({ dx, dy, dash: dashQueued });
+		dashQueued = false;
+		if (replay) record(replay, input);
+		for (const event of update(game, input, TICK, runRng)) onEvent(event);
+	}
 }
 
 function frame(now: number) {
 	const dt = Math.min((now - last) / 1000, MAX_DT);
 	last = now;
 	if (screen === "playing") {
-		for (const event of update(game, readInput(), dt, matchRng)) {
-			// A boss room's clear jingle would talk over the victory fanfare.
-			const bossClear =
-				event.type === "clear" && game.dungeon?.room.goal?.kind === "boss";
-			if (!bossClear) playSound(event.type, event.combo);
-			emit(fx, event);
-			if (event.type === "level") setTempo(game.level);
-			if (event.type === "boss" && game.boss) meetBoss(game.boss);
-			// The fanfare plays over silence; the floor music comes back on the stairs.
-			if (event.type === "bossDown") stopMusic();
-			if (event.type === "floor") music("game", false);
-			if (event.type === "choice" && game.choice)
-				show(choicePanel(game.level, game.perks, game.choice, pick));
-			if (event.type === "hit") {
-				gameOver();
-				if (match) {
-					const roomId = match.room.id;
-					void send(roomId, profile.id, toSnap(game, false))
-						.then((next) => {
-							if (match?.room.id === roomId) match = next;
-						})
-						.catch(() => {});
-				}
-			}
-			if (event.type === "win") {
-				stopMusic();
-				deathTimer = DEATH_TIME * 1.5;
-			}
-		}
+		step(dt);
 		if (game.won) {
 			deathTimer -= dt;
 			if (deathTimer <= 0) finishRun();
@@ -813,8 +906,14 @@ function frame(now: number) {
 	if (screen === "dying") {
 		deathTimer -= dt;
 		if (deathTimer <= 0) {
-			if (match) screen = "spectate";
-			else finishRun();
+			if (match) {
+				screen = "spectate";
+				// Start on someone still playing.
+				watching = Math.max(
+					0,
+					rivalList().findIndex((r) => r.frame?.alive),
+				);
+			} else finishRun();
 		}
 	}
 	if (screen !== "paused") {
@@ -834,13 +933,27 @@ function frame(now: number) {
 		fx,
 		clock: now / 1000,
 	};
-	draw(ctx, view);
-	const target = match ? watched() : null;
-	if (target && screen === "playing")
-		drawSnapshot(ctx, target.snap, target.name, view.skin, 584, 76, 200);
+	const target = screen === "spectate" ? watched() : undefined;
+	if (match) {
+		peers?.update(
+			match.room.members.map((m) => m.id),
+			match.signals,
+		);
+		// The server's frames fill in for anyone not linked directly, and make sure an
+		// opponent's last frame (when they're out) isn't lost.
+		for (const [id, seen] of Object.entries(match.seen))
+			if (id !== profile.id && (!peers?.connected(id) || !seen.snap.alive))
+				receive(id, seen.snap);
+		stepRivals(dt);
+		drawRivals(view, (id) => !!peers?.connected(id), target);
+	}
+	draw(
+		ctx,
+		target?.frame && target.state
+			? rivalView(target, target.state, target.frame, view)
+			: view,
+	);
 	if (screen === "spectate") {
-		if (target)
-			drawSnapshot(ctx, target.snap, target.name, view.skin, 0, 0, WIDTH);
 		ctx.textAlign = "center";
 		ctx.textBaseline = "bottom";
 		text(
@@ -888,8 +1001,7 @@ canvas.addEventListener("pointerdown", (e) => {
 	} else if (button === "sound") toggleMute();
 	else if (button === "music") toggleMusic();
 	else if (button === "scores") openLeaderboard();
-	else if (match && (screen === "spectate" || (x > 584 && y > 76 && y < 230)))
-		watching++;
+	else if (match && screen === "spectate") watching++;
 });
 
 window.addEventListener("pagehide", () => {

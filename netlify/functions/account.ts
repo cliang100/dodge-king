@@ -28,6 +28,10 @@ export interface Account {
 	/** Wrong passwords in a row; too many locks the account for a while. */
 	failed: number;
 	lockedUntil: number;
+	/** Start time of the last run that posted a score, so each run ticket works once. */
+	lastRun?: number;
+	/** Set by an admin; banned accounts can't post scores. */
+	banned?: boolean;
 }
 
 const MAX_FAILS = 5;

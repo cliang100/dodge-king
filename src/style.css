@@ -27,6 +27,120 @@ canvas {
 	touch-action: none;
 }
 
+/* Versus: opponents' games sit beside the arena (above it in portrait), never on top of it. */
+body.versus {
+	--rivals-w: clamp(150px, 20vw, 300px);
+	--rivals-h: 100dvh;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+}
+
+body.versus #stage {
+	width: min(100vw - var(--rivals-w) - 36px, calc(100dvh * 4 / 3));
+}
+
+#rivals {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: var(--rivals-w);
+}
+
+#rivals[hidden] {
+	display: none;
+}
+
+.rival {
+	display: flex;
+	flex-direction: column;
+	/* Shrinks to share the height when there are three. */
+	width: min(
+		100%,
+		calc((var(--rivals-h) - var(--count) * 34px) / var(--count) * 4 / 3)
+	);
+	padding: 0;
+	overflow: hidden;
+	border: 2px solid #3a3350;
+	border-radius: 8px;
+	background: #1b1330;
+	color: #f5f5f5;
+	font:
+		bold 13px ui-monospace,
+		Menlo,
+		Consolas,
+		monospace;
+	cursor: pointer;
+}
+
+.rival canvas {
+	height: auto;
+	aspect-ratio: 4 / 3;
+}
+
+.rival.watched {
+	border-color: #ffb627;
+}
+
+.rival span {
+	padding: 4px 6px;
+	overflow: hidden;
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rival span.out {
+	color: #ff4d6d;
+}
+
+/*
+ * Phones in landscape: the arena stays centered between the joystick and the dash button,
+ * and opponents go in the top of the right margin, above the dash button.
+ */
+@media (pointer: coarse) and (orientation: landscape) {
+	body.versus {
+		--rivals-w: max(110px, (100vw - 100dvh * 4 / 3) / 2 - 8px);
+		--rivals-h: 50dvh;
+		display: grid;
+	}
+
+	body.versus #stage {
+		width: min(100vw - 2 * var(--rivals-w) - 16px, calc(100dvh * 4 / 3));
+	}
+
+	#rivals {
+		position: fixed;
+		top: 4px;
+		right: 4px;
+	}
+}
+
+/* Portrait: opponents in a row above the arena, clear of the controls at the bottom. */
+@media (orientation: portrait) {
+	body.versus {
+		flex-direction: column;
+		justify-content: flex-start;
+		padding-top: 8px;
+	}
+
+	body.versus #stage {
+		width: min(100vw, calc((100dvh - 34vw) * 4 / 3));
+	}
+
+	#rivals {
+		order: -1;
+		flex-direction: row;
+		justify-content: center;
+		width: 100vw;
+	}
+
+	.rival {
+		width: calc((100vw - 24px) / 3);
+	}
+}
+
 #controls {
 	position: fixed;
 }
@@ -388,6 +502,11 @@ kbd {
 	vertical-align: middle;
 }
 
+.card .icon {
+	align-self: center;
+	width: 2.4em;
+}
+
 .list-row > .icon {
 	width: 2.2em;
 }
@@ -454,9 +573,33 @@ kbd {
 	}
 }
 
+.panel [tabindex="-1"]:focus {
+	outline: none;
+}
+
+/* Cards fill up while they're still ignoring input, then light up when they can be picked. */
+.cards.arming .card {
+	background:
+		linear-gradient(to top, #ffb627 50%, #8a6a2a 50%) bottom / 100% 200%;
+	animation:
+		deal 0.35s ease-out backwards,
+		arm 0.9s linear forwards;
+	cursor: wait;
+}
+
+@keyframes arm {
+	from {
+		background-position: top;
+	}
+	to {
+		background-position: bottom;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.toast,
 	.choice .card,
+	.cards.arming .card,
 	.list-row.bought,
 	.list-row.bought .level-bar > span {
 		animation: none;
