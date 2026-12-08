@@ -516,8 +516,13 @@ export function coast(s: GameState, dt: number) {
 	);
 	const worldDt = s.slow > 0 ? dt * slowFactor(s) : dt;
 	for (const h of s.hazards) moveHazard(h, p, s.level, worldDt * hazardPace(s));
+	// Drop what runs out between frames, as update does: the renderer can't draw a negative age.
+	s.hazards = s.hazards.filter(isAlive);
 	for (const w of s.warnings) w.delay = Math.max(0, w.delay - worldDt);
-	for (const k of s.pickups) k.ttl -= dt;
+	s.pickups = s.pickups.filter((k) => {
+		k.ttl -= dt;
+		return k.ttl > 0;
+	});
 	s.magnet = Math.max(0, s.magnet - dt);
 	s.slow = Math.max(0, s.slow - dt);
 	s.comboTimer = Math.max(0, s.comboTimer - dt);
