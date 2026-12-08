@@ -70,6 +70,19 @@ describe("versus function", () => {
 		expect(late.room.id).not.toBe(a.room.id);
 	});
 
+	it("doesn't let a player back into a match that has started", async () => {
+		const store = memoryStore();
+		const join = (body: object, now: number) =>
+			handle(post({ action: "join", name: "Ana", ...body }), store, now);
+		const a = await json(await join({ id: "player-aaaa" }, 0));
+		await join({ id: "player-bbbb" }, 0);
+		// After a refresh mid-match their game restarts at 0 s, so it must be a new room.
+		const back = await json(await join({ id: "player-aaaa" }, 60_000));
+		expect(back.room.id).not.toBe(a.room.id);
+		const byCode = await join({ id: "player-aaaa", code: a.room.code }, 60_000);
+		expect(byCode.status).toBe(404);
+	});
+
 	it("joins a private room by its code", async () => {
 		const store = memoryStore();
 		const host = await json(
