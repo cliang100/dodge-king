@@ -663,4 +663,21 @@ describe("hazards", () => {
 		expect(s.hazards).toHaveLength(1);
 		expect(s.warnings).toHaveLength(0);
 	});
+
+	it("drops hazards and pickups that run out while coasting", () => {
+		const s = createGame();
+		s.hazards.push({
+			kind: "bat",
+			x: 100,
+			y: 100,
+			r: 10,
+			vx: 0,
+			vy: 0,
+			ttl: 0.02,
+		});
+		s.pickups.push({ kind: "coin", x: 50, y: 50, r: 10, ttl: 0.02 });
+		coast(s, 0.05);
+		expect(s.hazards).toHaveLength(0);
+		expect(s.pickups).toHaveLength(0);
+	});
 });

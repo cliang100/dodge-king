@@ -78,8 +78,13 @@ async function join(
 	if (!isId(body.id) || !name)
 		return bad("Use a name with letters, numbers, spaces, or _ . -");
 	const member = { id: body.id, name, joined: now };
+	// Members can rejoin a full room before the start, but not after: their game would restart
+	// at 0 s in a running match, which handed out wins against stale opponents.
 	const add = (room: Room | null) =>
-		room && (isOpen(room, now) || room.members.some((m) => m.id === member.id))
+		room &&
+		(isOpen(room, now) ||
+			(room.members.some((m) => m.id === member.id) &&
+				(room.startAt === null || room.startAt > now)))
 			? addMember(room, member, now)
 			: null;
 
