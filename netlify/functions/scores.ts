@@ -59,7 +59,6 @@ export async function handle(
 	> | null;
 	if (!body) return bad("Invalid request");
 
-	// Moderation: remove a name from the board, and optionally ban the account.
 	if (req.method === "DELETE") {
 		const key = req.headers.get("x-admin-key");
 		if (!admin || !key || !(await sameSecret(key, admin)))

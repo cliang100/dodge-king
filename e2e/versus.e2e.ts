@@ -2,7 +2,6 @@ import { expect, type Page, test } from "@playwright/test";
 import { handle } from "../netlify/functions/versus";
 import { memoryStore } from "../src/versus/memory-store";
 
-// Both players talk to the real versus handler, backed by memory instead of Netlify Blobs.
 test("two players match up, watch each other live, and both see the final standings", async ({
 	browser,
 }) => {
@@ -33,7 +32,6 @@ test("two players match up, watch each other live, and both see the final standi
 	const bo = await open("Bo");
 	await expect(bo.getByText(/Starting in/)).toBeVisible();
 
-	// Each sees the other's game beside their own, over the direct link (not the delayed relay).
 	const live = { timeout: 15_000 };
 	await expect(ana.locator(".rival span")).toHaveText(/^Bo {2}\d+ s$/, live);
 	await expect(bo.locator(".rival span")).toHaveText(/^Ana {2}\d+ s$/, live);

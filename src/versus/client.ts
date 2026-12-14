@@ -6,7 +6,6 @@ export const SEND_EVERY = 0.4;
 export interface Match {
 	room: Room;
 	seen: Record<string, Seen>;
-	/** Connection offers and answers sent to us, by sender. */
 	signals: Record<string, Signal>;
 	/** Server clock minus ours, in ms. */
 	offset: number;

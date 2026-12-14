@@ -49,7 +49,6 @@ type HazardData = [
 ];
 
 export interface Frame {
-	/** Seconds survived. */
 	t: number;
 	score: number;
 	alive: boolean;
@@ -69,9 +68,7 @@ export interface Frame {
 	hazards: HazardData[];
 	warnings: [...HazardData, delay: number][];
 	pickups: [kind: number, x: number, y: number, ttl: number][];
-	/** Magnet and slow time left, combo and its timer. */
 	timers: [magnet: number, slow: number, combo: number, comboTimer: number];
-	/** What happened since the last frame, for particles and floating text. */
 	events: [type: number, x: number, y: number, combo: number, points: number][];
 }
 
@@ -149,7 +146,6 @@ const list = <T>(v: unknown, max: number, ok: (item: unknown) => boolean) =>
 const isHazard = (h: unknown, length = 8) =>
 	nums(h, length) && index(h[0], KINDS);
 
-/** A frame from another player (through the server or straight from them), or null if it's malformed. */
 export function parseFrame(value: unknown): Frame | null {
 	if (typeof value !== "object" || value === null) return null;
 	const f = value as Record<string, unknown>;
@@ -209,7 +205,6 @@ const toHazard = ([
 	grazed: true,
 });
 
-/** The game a frame describes, ready for the renderer. */
 export function frameState(f: Frame): GameState {
 	const s = createGame();
 	const [

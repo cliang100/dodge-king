@@ -1,6 +1,3 @@
-// Progression rules: gold earned per run, upgrades, login streaks, daily quests and skins.
-// Pure functions so they can be tested without a browser.
-
 export type UpgradeId = "shield" | "magnet" | "slow" | "bomb" | "dash";
 
 export interface RunStats {
@@ -13,7 +10,6 @@ export interface RunStats {
 	powerUps: number;
 	dashes: number;
 	won: boolean;
-	/** Dungeon runs: gold from cleared rooms and chests, and floors finished. */
 	found?: number;
 	floors?: number;
 }
@@ -69,13 +65,11 @@ export const dashCooldown = (level: number) => 1.2 * (1 - 0.04 * level);
 /** Slow on purpose: maxing one upgrade takes about 60k gold. */
 export const upgradeCost = (level: number) => Math.round(150 * 1.7 ** level);
 
-/** Gold for a finished run: a little per second survived, more per coin, a win bonus. */
 export function runGold(run: RunStats): number {
 	const base = Math.floor(run.time) + run.coins * 2 + (run.found ?? 0);
 	return base + (run.won ? 150 : 0);
 }
 
-/** First time surviving this long in one run pays a one-off bonus. */
 export const MILESTONES: [seconds: number, gold: number][] = [
 	[60, 100],
 	[120, 250],

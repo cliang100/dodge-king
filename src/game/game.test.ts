@@ -46,7 +46,6 @@ const room = (
 	seen: true,
 });
 
-/** A dungeon run in a start room with one door east into `next`. */
 function besideRoom(next: Omit<Room, "gx" | "doors">, depth = 1) {
 	const s = createGame({
 		floor: {
@@ -60,7 +59,6 @@ function besideRoom(next: Omit<Room, "gx" | "doors">, depth = 1) {
 	return s;
 }
 
-/** Walks through the east door; returns that step's events. */
 function walkEast(s: ReturnType<typeof createGame>) {
 	s.player.x = WIDTH - s.player.r;
 	s.player.y = HEIGHT / 2;
@@ -404,7 +402,6 @@ describe("game", () => {
 		const d = s.dungeon;
 		if (!d) throw new Error("no dungeon");
 		expect(d.room.kind).toBe("fight");
-		// Locked: pushing back out the west door does nothing.
 		s.player.x = s.player.r;
 		update(s, { dx: -1, dy: 0, dash: false }, 0.01, rng);
 		expect(d.room.kind).toBe("fight");
@@ -506,7 +503,6 @@ describe("game", () => {
 		expect(s.dungeon?.bosses).toEqual(["golem"]);
 		s.player.x = STAIRS.x;
 		s.player.y = STAIRS.y;
-		// The stairs wait a moment after the room clears.
 		expect(types(update(s, idle, 0.5, rng))).not.toContain("floor");
 		const events = types(update(s, idle, 0.6, rng));
 		expect(events).toContain("floor");

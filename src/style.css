@@ -55,7 +55,6 @@ body.versus #stage {
 .rival {
 	display: flex;
 	flex-direction: column;
-	/* Shrinks to share the height when there are three. */
 	width: min(
 		100%,
 		calc((var(--rivals-h) - var(--count) * 34px) / var(--count) * 4 / 3)
@@ -357,7 +356,6 @@ dialog button {
 	font-size: 0.85em;
 }
 
-/* Below the title drawn on the canvas, above the corner buttons. */
 .menu {
 	align-self: start;
 	margin-top: 15cqw;

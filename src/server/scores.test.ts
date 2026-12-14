@@ -20,7 +20,6 @@ const call = (
 const as = (token: string) => ({ authorization: `Bearer ${token}` });
 const SEED = 42;
 const NONE = { shield: 0, magnet: 0, slow: 0, bomb: 0, dash: 0 };
-/** A run where the king stands still until something hits him. */
 const still = (seconds: number, upgrades = NONE): Replay => ({
 	upgrades,
 	moves: [[seconds * 120, 0, 0, 0]],
@@ -67,13 +66,10 @@ describe("scores function", () => {
 
 		expect((await post({ replay }, 0)).status).toBe(400);
 		const ticket = await start(ana, 0);
-		// Longer than the time since the ticket was made.
 		expect((await post({ replay, ticket }, 10_000)).status).toBe(400);
 		const ok = await post({ replay, ticket, score: 999_999 }, 60_000);
 		expect(await ok.json()).toEqual([{ name: "Ana", score }]);
-		// Each ticket posts once.
 		expect((await post({ replay, ticket }, 61_000)).status).toBe(400);
-		// Tickets go stale after an hour.
 		const old = await start(ana, 100_000);
 		expect(
 			(await post({ replay, ticket: old }, 100_000 + 3_700_000)).status,

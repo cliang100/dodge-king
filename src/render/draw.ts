@@ -179,7 +179,6 @@ function drawPlayer(
 		ctx.strokeStyle = COLORS.shield;
 		ctx.lineWidth = 2;
 		ctx.globalAlpha = 0.6 + Math.sin(time * 6) * 0.3;
-		// One ring per hit the shield can still block.
 		for (let i = 0; i < p.shield; i++) {
 			circle(ctx, p.x, p.y, p.r + 10 + i * 6);
 			ctx.stroke();
@@ -230,7 +229,6 @@ function drawHazard(ctx: CanvasRenderingContext2D, h: Hazard) {
 
 const WALL_STEP = 20;
 
-/** A row of spikes across the arena, skipping the gap around h's position along it. */
 function drawWall(ctx: CanvasRenderingContext2D, h: Hazard) {
 	const span = h.vertical ? HEIGHT : WIDTH;
 	const gapAt = h.vertical ? h.y : h.x;
@@ -267,7 +265,6 @@ function drawWarning(ctx: CanvasRenderingContext2D, w: Warning) {
 		ctx.globalAlpha = 1;
 	}
 	if (w.hazard.kind === "meteor") {
-		// A shrinking ring shows where it lands.
 		const h = w.hazard;
 		ctx.strokeStyle = COLORS.warning;
 		ctx.lineWidth = 3;
@@ -422,7 +419,6 @@ function bar(
 
 const PICK_WARNING = 3;
 
-/** Time to the next level, in gold when that level brings a power pick. */
 function drawLevelBar(ctx: CanvasRenderingContext2D, s: GameState) {
 	const into = s.time - (s.level - 1) * LEVEL_TIME;
 	const pick = s.offerPerks && (s.level + 1) % CHOICE_EVERY === 0;
@@ -487,7 +483,6 @@ function drawGoal(ctx: CanvasRenderingContext2D, s: GameState) {
 
 const MAP_CELL = { w: 16, h: 11, gap: 3 };
 
-/** Rooms seen so far, top right: current room bright, exit and loot marked. */
 function drawMinimap(ctx: CanvasRenderingContext2D, s: GameState) {
 	const d = s.dungeon;
 	if (!d) return;
@@ -519,7 +514,6 @@ function drawMinimap(ctx: CanvasRenderingContext2D, s: GameState) {
 
 const DOOR_ORDER: Dir[] = ["n", "e", "s", "w"];
 
-/** Dungeon walls with door gaps (barred while the room is locked), and the stairs. */
 function drawRoom(ctx: CanvasRenderingContext2D, s: GameState, time: number) {
 	const d = s.dungeon;
 	if (!d) return;
@@ -602,7 +596,6 @@ export function draw(ctx: CanvasRenderingContext2D, v: View) {
 	if (alive) drawPlayer(ctx, game, v.skin);
 	const squire = alive ? squireAt(game) : null;
 	if (squire) {
-		// Faded while it recovers between swats.
 		ctx.globalAlpha = game.dungeon?.squire?.cooldown ? 0.45 : 1;
 		drawSprite(ctx, sprites.shield, squire.x, squire.y, 1.8);
 		ctx.globalAlpha = 1;

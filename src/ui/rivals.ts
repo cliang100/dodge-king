@@ -1,5 +1,3 @@
-// Opponents' games beside the arena (below it on portrait screens), each drawn by the game's
-// own renderer from the frames that player sends, so nothing covers your own arena.
 import { coast, type GameState } from "../game/game";
 import { HEIGHT, WIDTH } from "../game/world";
 import { SKINS } from "../meta/economy";
@@ -30,7 +28,6 @@ const panel: HTMLElement = column;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let rivals: Rival[] = [];
 
-/** Shows a view per opponent; clicking one calls `onPick` with its index. */
 export function showRivals(
 	players: { id: string; name: string }[],
 	onPick: (i: number) => void,
@@ -101,7 +98,6 @@ export const skinOf = (id: string) => {
 	return skin ? king(skin.id, skin.colors) : king("classic", {});
 };
 
-/** The view `draw` needs for a rival's game, on top of the shared settings in `base`. */
 export function rivalView(
 	r: Rival,
 	state: GameState,

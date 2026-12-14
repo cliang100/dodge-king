@@ -1,4 +1,3 @@
-// Server-only account helpers: password hashing and signed session tokens.
 // Web Crypto only, so it runs in Netlify Functions and tests without extra packages.
 
 // OWASP's current minimum for PBKDF2-HMAC-SHA256.
@@ -66,7 +65,6 @@ const hmacKey = (secret: string) =>
 		["sign", "verify"],
 	);
 
-/** `body.signature`, where the signature proves this server made the body. */
 async function seal(data: object, secret: string) {
 	const body = toB64(text.encode(JSON.stringify(data)));
 	const sig = await crypto.subtle.sign(
@@ -77,7 +75,6 @@ async function seal(data: object, secret: string) {
 	return `${body}.${toB64(new Uint8Array(sig))}`;
 }
 
-/** The sealed data, or null if the token is forged or malformed. */
 async function unseal(
 	token: string | null,
 	secret: string,
@@ -101,7 +98,6 @@ async function unseal(
 export const signToken = (user: string, secret: string, now: number) =>
 	seal({ u: user, e: now + TOKEN_DAYS * DAY_MS }, secret);
 
-/** The account a token belongs to, or null if it's forged, malformed or expired. */
 export async function readToken(
 	token: string | null,
 	secret: string,
@@ -112,7 +108,6 @@ export async function readToken(
 	return typeof u === "string" && typeof e === "number" && e > now ? u : null;
 }
 
-/** Proof of when a survival run started and its seed, so the server can replay it. */
 export const signRunTicket = (
 	user: string,
 	seed: number,
@@ -120,7 +115,6 @@ export const signRunTicket = (
 	now: number,
 ) => seal({ k: "run", u: user, r: now, s: seed }, secret);
 
-/** Who started the run, when, and its seed, or null if the ticket is forged or malformed. */
 export async function readRunTicket(ticket: unknown, secret: string) {
 	if (typeof ticket !== "string") return null;
 	const data = await unseal(ticket, secret);
@@ -136,7 +130,6 @@ export async function readRunTicket(ticket: unknown, secret: string) {
 export const isSeed = (v: unknown): v is number =>
 	Number.isInteger(v) && (v as number) >= 0 && (v as number) < 2 ** 31;
 
-/** Compares secrets without the time taken hinting at how much matched. */
 export async function sameSecret(a: string, b: string) {
 	const hash = async (s: string) =>
 		new Uint8Array(await crypto.subtle.digest("SHA-256", text.encode(s)));
@@ -157,7 +150,6 @@ const env = (key: string) =>
 		}
 	).Netlify?.env.get(key);
 
-/** The session secret from the site's environment variables. */
 export const sessionSecret = () => env("SESSION_SECRET");
 
 /** The key for removing scores and banning accounts; unset means nobody can. */

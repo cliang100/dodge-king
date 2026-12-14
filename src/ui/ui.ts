@@ -39,7 +39,6 @@ const layer: HTMLElement = root;
 
 let onBack: (() => void) | null = null;
 
-/** Shows one panel, replacing whatever was open. `back` runs on Escape. */
 export function show(panel: HTMLElement, back: (() => void) | null = null) {
 	layer.replaceChildren(panel);
 	layer.hidden = false;
@@ -58,7 +57,6 @@ export function hide() {
 
 export const isOpen = () => !layer.hidden;
 
-/** Small message that fades on its own, e.g. "+50 gold". */
 export function toast(text: string) {
 	const el = h("div", { class: "toast", role: "status" }, text);
 	document.querySelector("#stage")?.append(el);
@@ -73,7 +71,6 @@ function focusables() {
 	];
 }
 
-// Arrow keys and WASD move between buttons; Escape goes back.
 layer.addEventListener("keydown", (e) => {
 	// Keys the menu uses (and all typing) stay away from the game's own handlers;
 	// the rest, like M and N for sound, still work in menus.

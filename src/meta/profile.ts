@@ -32,7 +32,6 @@ export interface Profile {
 	milestones: number[];
 	login: { day: string; streak: number };
 	quests: { day: string; progress: Record<string, number>; claimed: string[] };
-	/** Deepest dungeon floor reached. */
 	deepest: number;
 	referral: { by: string; reported: boolean; claimed: number };
 	feedback: boolean;
@@ -112,7 +111,6 @@ export function parseProfile(value: unknown): Profile | null {
 	return withDefaults(p, fresh);
 }
 
-/** Rolls quest progress over at midnight. */
 export function questsFor(p: Profile, day: string) {
 	if (p.quests.day !== day) p.quests = { day, progress: {}, claimed: [] };
 	return dailyQuests(day);
@@ -142,7 +140,6 @@ export function applyRun(p: Profile, run: RunStats, day: string): RunResult {
 	return { gold, milestones, newBest };
 }
 
-/** Today's login reward, or 0 if it was already claimed. */
 export function claimLogin(p: Profile, day: string): number {
 	const streak = nextStreak(p.login, day);
 	if (streak === null) return 0;
@@ -173,7 +170,6 @@ export function recordDungeon(p: Profile, depth: number, bosses: BossId[]) {
 		if (!p.stats.bosses.includes(b)) p.stats.bosses.push(b);
 }
 
-/** Pays for friends who joined since the last claim, up to the cap. */
 export function claimReferrals(p: Profile, count: number): number {
 	const fresh = Math.max(
 		0,
@@ -184,7 +180,6 @@ export function claimReferrals(p: Profile, count: number): number {
 	return fresh * REFERRAL_GOLD;
 }
 
-/** Thanks the player for feedback once, whatever the rating. */
 export function rewardFeedback(p: Profile): number {
 	if (p.feedback) return 0;
 	p.feedback = true;
@@ -204,7 +199,6 @@ export function buyUpgrade(p: Profile, id: UpgradeId): boolean {
 export const unlockedSkins = (p: Profile) =>
 	SKINS.filter((s) => s.unlocked(p.stats));
 
-/** Skins unlocked since the player last looked, so the menu can announce them. */
 export function freshSkins(p: Profile) {
 	const fresh = unlockedSkins(p).filter((s) => !p.seenSkins.includes(s.id));
 	p.seenSkins.push(...fresh.map((s) => s.id));

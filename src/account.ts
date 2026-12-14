@@ -1,4 +1,3 @@
-// Client side of accounts: the saved session, signing in, and keeping the profile in sync.
 import type { Profile } from "./meta/profile";
 import { load, save } from "./storage";
 
@@ -60,7 +59,6 @@ async function call(
 	return data;
 }
 
-/** Signs in (or creates the account with this device's progress) and returns the account's profile. */
 export async function signIn(
 	action: "login" | "signup",
 	name: string,

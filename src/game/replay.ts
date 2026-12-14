@@ -19,7 +19,6 @@ export type Move = [ticks: number, dx: number, dy: number, dash: 0 | 1];
 export interface Replay {
 	upgrades: Upgrades;
 	moves: Move[];
-	/** Power cards chosen, in order. */
 	picks: PerkId[];
 }
 
@@ -41,7 +40,6 @@ export const newReplay = (upgrades: Upgrades): Replay => ({
 	picks: [],
 });
 
-/** Adds one tick of (already quantized) input. */
 export function record(r: Replay, input: Input) {
 	const last = r.moves.at(-1);
 	if (
@@ -57,7 +55,6 @@ export function record(r: Replay, input: Input) {
 
 export const ticksIn = (r: Replay) => r.moves.reduce((n, m) => n + m[0], 0);
 
-/** Plays the run back from its seed until the king is hit or the inputs run out. */
 export function play(r: Replay, seed: number) {
 	const game = createGame({ upgrades: r.upgrades, perks: true });
 	const rng = seeded(seed);
@@ -81,7 +78,6 @@ const isAxis = (v: unknown) => typeof v === "number" && axis(v) === v;
 const isCount = (v: unknown, max: number) =>
 	Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max;
 
-/** A replay sent by a client, or null if it's malformed. */
 export function parseReplay(value: unknown): Replay | null {
 	if (typeof value !== "object" || value === null) return null;
 	const { upgrades, moves, picks } = value as Record<string, unknown>;

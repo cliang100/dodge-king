@@ -125,17 +125,14 @@ let deathTimer = 0;
 const NAME_KEY = "dodge-king:name";
 let match: Match | null = null;
 let runRng: Rng | undefined;
-/** The survival run's inputs, for the server to replay when the score is saved. */
 let replay: Replay | null = null;
 let syncTimer = 0;
 let syncing = false;
 let watching = 0;
 let peers: Peers | null = null;
 let peerTimer = 0;
-/** Game events since our last frame went out each way, so opponents see the same effects. */
 let peerEvents: GameEvent[] = [];
 let relayEvents: GameEvent[] = [];
-/** Frames go straight to other players this often, when the direct link works. */
 const PEER_EVERY = 1 / 20;
 let lobbyShown = "";
 let last = performance.now();
@@ -237,13 +234,11 @@ function showMenu() {
 	);
 }
 
-/** Saves on this device, and to the account when signed in. */
 function saveProfile(p: Profile) {
 	saveLocal(p);
 	queueSync(p);
 }
 
-/** Swaps in another profile (an account's, or a fresh guest one) in place. */
 function useProfile(next: Profile) {
 	for (const key of Object.keys(profile))
 		delete (profile as Partial<Profile>)[key as keyof Profile];
@@ -410,10 +405,8 @@ function leaveMatch() {
 	hideRivals();
 }
 
-/** Server time, from our clock plus the measured offset. */
 const serverNow = () => Date.now() + (match?.offset ?? 0);
 
-/** Polls the lobby and starts the match when the countdown ends. */
 function tickLobby(dt: number) {
 	if (!match) return;
 	const { room } = match;
@@ -440,7 +433,6 @@ function tickLobby(dt: number) {
 	sync(dt, () => poll(room.id, profile.id), 1);
 }
 
-/** Runs `request` every `every` seconds, one at a time, and keeps the latest match state. */
 function sync(dt: number, request: () => Promise<Match>, every = SEND_EVERY) {
 	syncTimer -= dt;
 	if (syncTimer > 0 || syncing || !match) return;
@@ -531,7 +523,6 @@ function finishVersus() {
 	);
 }
 
-/** Sends our state while playing; ends the match when we've outlasted everyone. */
 function tickVersus(dt: number) {
 	if (!match) return;
 	const roomId = match.room.id;
@@ -548,7 +539,6 @@ function tickVersus(dt: number) {
 	}
 }
 
-/** After we're out: watch the others until the match is decided. */
 function tickSpectate(dt: number) {
 	if (!match) return;
 	const roomId = match.room.id;
@@ -651,7 +641,6 @@ function showRate(status = "", busy = false) {
 	);
 }
 
-/** Remembers who invited this player, from a ?ref= link. */
 function readReferral() {
 	const url = new URL(location.href);
 	const code = url.searchParams.get("ref");
@@ -664,7 +653,6 @@ function readReferral() {
 	}
 }
 
-/** Credits whoever invited this player, once they've finished a run. */
 function reportInvite() {
 	const { by, reported } = profile.referral;
 	if (!by || reported) return;
@@ -908,7 +896,6 @@ function frame(now: number) {
 		if (deathTimer <= 0) {
 			if (match) {
 				screen = "spectate";
-				// Start on someone still playing.
 				watching = Math.max(
 					0,
 					rivalList().findIndex((r) => r.frame?.alive),

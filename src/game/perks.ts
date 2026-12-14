@@ -1,4 +1,3 @@
-// Run-only upgrades the player picks from three cards every few levels.
 import type { Rng } from "./world";
 
 export type PerkId =
@@ -39,7 +38,6 @@ export function perkSummary(perks: PerkId[]): string {
 		.join(", ");
 }
 
-/** Three different perks to choose from, leaving out any in `skip`. */
 export function rollPerks(rng: Rng, skip: PerkId[] = []): PerkId[] {
 	const pool = (Object.keys(PERKS) as PerkId[]).filter(
 		(p) => !skip.includes(p),

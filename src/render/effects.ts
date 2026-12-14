@@ -26,7 +26,6 @@ export interface Effects {
 	shake: number;
 	banner: number;
 	flash: number;
-	/** Dark fade while walking between dungeon rooms. */
 	fade: number;
 	reduceMotion: boolean;
 }

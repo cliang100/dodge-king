@@ -37,7 +37,6 @@ test("a signed-in player's run is replayed to the same score it showed", async (
 	await expect(page.locator("#submit-score")).toBeHidden();
 	await page.keyboard.press("Escape");
 
-	// A few moves and a dash, then standing still until the king gets hit.
 	await page.keyboard.press("Enter");
 	await page.keyboard.down("KeyD");
 	await page.waitForTimeout(400);
