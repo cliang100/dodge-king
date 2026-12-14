@@ -68,7 +68,6 @@ export interface KingSprites {
 
 const kings = new Map<string, KingSprites>();
 
-/** The king in a skin's colors, built once per skin. */
 export function king(id: string, colors: Record<string, string>): KingSprites {
 	let sprites = kings.get(id);
 	if (!sprites) {

@@ -24,7 +24,6 @@ const GAME_BASS = [
 	40, 52, 40, 52, 40, 52, 40, 52,
 ];
 
-// A slower, brighter fanfare for the menus.
 // biome-ignore format: keep the bar layout
 const TITLE_LEAD = [
 	72, 0, 0, 72, 76, 0, 79, 0, 84, 0, 0, 0, 79, 0, 76, 0,
@@ -40,7 +39,6 @@ const TITLE_BASS = [
 	43, 50, 47, 50, 48, 55, 48, 0,
 ];
 
-// Stone Golem: slow and heavy, low minor riff with pounding drums.
 // biome-ignore format: keep the bar layout
 const GOLEM_LEAD = [
 	57, 0, 57, 60, 57, 0, 55, 0, 53, 0, 52, 0, 53, 55, 57, 0,
@@ -56,7 +54,6 @@ const GOLEM_BASS = [
 	36, 36, 38, 38, 40, 40, 33, 45,
 ];
 
-// Bat Queen: fast, frantic arpeggios that flutter up and down.
 // biome-ignore format: keep the bar layout
 const QUEEN_LEAD = [
 	74, 77, 81, 77, 74, 77, 81, 86, 85, 81, 76, 81, 85, 88, 85, 81,
@@ -89,7 +86,6 @@ let enabled = load(MUSIC_KEY) !== "0";
 let timer: ReturnType<typeof setInterval> | undefined;
 let step = 0;
 let nextTime = 0;
-/** Survival speeds its song up each level; every other song keeps its own tempo. */
 let gameBpm = BASE_BPM;
 let noise: AudioBuffer | null = null;
 
@@ -169,7 +165,6 @@ function applyVolume() {
 	if (engine) engine.music.gain.value = enabled ? VOLUME : 0;
 }
 
-/** Starts `name`, from the top when it changes or `fromTop` is set. */
 export function startMusic(fromTop: boolean, name: Song = "game") {
 	const engine = getEngine();
 	if (!engine) return;

@@ -82,7 +82,6 @@ function edgePoint(rng: Rng) {
 	}
 }
 
-/** A hazard of `kind` at (x, y) heading along `angle`. */
 export function makeHazard(
 	kind: HazardKind,
 	x: number,
@@ -103,7 +102,6 @@ export function makeHazard(
 	};
 }
 
-/** A laser along the row or column through `target`. */
 export function makeLaser(target: Circle, vertical: boolean): Hazard {
 	const { r, ttl } = STATS.laser;
 	return {
@@ -118,7 +116,6 @@ export function makeLaser(target: Circle, vertical: boolean): Hazard {
 	};
 }
 
-/** A meteor that lands where the target is standing now. */
 function makeMeteor(target: Circle): Hazard {
 	const { r, ttl } = STATS.meteor;
 	return { kind: "meteor", x: target.x, y: target.y, r, vx: 0, vy: 0, ttl };

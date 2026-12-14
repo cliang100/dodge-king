@@ -37,7 +37,6 @@ export function startRun(seed: number) {
 		});
 }
 
-/** Reads the board, or sends the run for the server to replay and score under the signed-in account. */
 async function request(post = false): Promise<Score[]> {
 	const token = currentSession()?.token;
 	const res = await fetch(
@@ -96,7 +95,6 @@ export function clearPendingScore() {
 	replay = null;
 }
 
-/** Offers to save the run if its score makes the board and the player is still on the game over screen. */
 export async function offerScore(
 	score: number,
 	run: Replay,

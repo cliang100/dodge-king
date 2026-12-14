@@ -16,7 +16,6 @@ vi.mock("./hazards", async (real) => {
 
 const upgrades = { shield: 2, magnet: 0, slow: 1, bomb: 0, dash: 10 };
 
-/** A scripted player: circles the arena, dashing now and then, picking the first card. */
 function liveRun(seed: number, maxTicks: number) {
 	const game = createGame({ upgrades, perks: true });
 	const rng = seeded(seed);

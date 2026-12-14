@@ -8,7 +8,6 @@ import type { Signal } from "./rooms";
 const ICE: RTCIceServer[] = [
 	{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] },
 ];
-/** Longest an offer or answer waits for its network routes before going out anyway. */
 const GATHER_MS = 2000;
 const MAX_MESSAGE = 64_000;
 
@@ -19,15 +18,12 @@ interface Link {
 }
 
 export interface Peers {
-	/** Starts or answers links with everyone in `ids`, using the signals the server passed us. */
 	update(ids: string[], signals: Record<string, Signal>): void;
 	send(frame: Frame): void;
-	/** Whether frames from `id` arrive directly. */
 	connected(id: string): boolean;
 	close(): void;
 }
 
-/** The local description once its routes are gathered (or the wait runs out). */
 function gathered(pc: RTCPeerConnection): Promise<string> {
 	return new Promise((resolve) => {
 		const done = () => resolve(pc.localDescription?.sdp ?? "");

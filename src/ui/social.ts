@@ -1,5 +1,3 @@
-// Menu screens for the shop, inviting friends and rating the game.
-
 import { MAX_PASSWORD } from "../meta/account";
 import {
 	FEEDBACK_GOLD,
@@ -163,7 +161,6 @@ export interface AccountHandlers {
 	onBack: () => void;
 }
 
-/** Sign in or create an account; when signed in, shows the name and a sign-out button. */
 export function accountPanel(
 	signedInAs: string | null,
 	status: string,

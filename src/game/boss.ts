@@ -9,12 +9,9 @@ export interface Boss extends Circle {
 	id: BossId;
 	hp: number;
 	maxHp: number;
-	/** Seconds until the next attack. */
 	cooldown: number;
-	/** Counts attacks, to cycle through the pattern. */
 	attacks: number;
 	target: { x: number; y: number };
-	/** Seconds left on the hurt flash. */
 	hurt: number;
 }
 
@@ -26,7 +23,6 @@ interface BossStats {
 	/** Seconds between attacks at full health; a third faster below half. */
 	every: number;
 	pattern: Attack[];
-	/** Lines for the intro cutscene, and the pitch of the boss's voice blips. */
 	intro: string[];
 	voice: number;
 }
@@ -64,7 +60,6 @@ export const BOSSES: Record<BossId, BossStats> = {
 	},
 };
 
-/** Where a boss starts the fight; the intro drops it in from above to here. */
 export const BOSS_Y = 140;
 
 export function createBoss(id: BossId): Boss {
@@ -146,7 +141,6 @@ function fire(
 	return { hazards, lasers };
 }
 
-/** Moves the boss and returns the hazards it fires this step; lasers get a warning first. */
 export function stepBoss(
 	boss: Boss,
 	player: Circle,

@@ -21,7 +21,6 @@ describe("dungeon floors", () => {
 					expect(neighbor(floor, room, d)?.doors).toContain(OPPOSITE[d]);
 				}
 			}
-			// Every room is reachable from the start.
 			const seen = new Set([floor.rooms[0]]);
 			const queue = [floor.rooms[0]];
 			for (const room of queue) {

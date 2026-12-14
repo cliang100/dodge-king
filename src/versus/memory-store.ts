@@ -1,4 +1,3 @@
-// Test helper: an in-memory stand-in for Netlify Blobs, used by unit and browser tests.
 import type { Store } from "../blobs";
 
 /** In-memory stand-in for Netlify Blobs, with etags for conditional writes. */

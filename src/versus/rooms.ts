@@ -1,13 +1,9 @@
-// Versus rooms: up to 4 players start together on the same seed, and whoever survives longest wins.
-// Pure rules shared by the server function and the client.
 import type { Frame } from "./frame";
 
 export const MAX_PLAYERS = 4;
 /** Countdown once a second player joins, so a third and fourth can still make it. */
 export const START_DELAY = 6000;
-/** A room stops taking players this long after it opened. */
 export const ROOM_TTL = 90_000;
-/** Players who stop sending state for this long count as out. */
 export const STALE = 6000;
 /**
  * Seconds a player's game can fall behind the match clock. Further behind means it's running
@@ -16,7 +12,6 @@ export const STALE = 6000;
 export const MAX_LAG = 5;
 export const MAX_NAME = 12;
 
-/** A WebRTC offer or answer from one player to another, passed along by the server. */
 export interface Signal {
 	kind: "offer" | "answer";
 	sdp: string;
@@ -33,12 +28,10 @@ export interface Room {
 	code: string;
 	seed: number;
 	created: number;
-	/** Server time the match starts, once two players are in. */
 	startAt: number | null;
 	members: Member[];
 }
 
-/** A player's latest frame, and when the server got it. */
 export interface Seen {
 	snap: Frame;
 	at: number;
@@ -70,14 +63,12 @@ export function createRoom(id: string, now: number, rand: () => number): Room {
 	};
 }
 
-/** Whether `room` can still take a new player at `now`. */
 export function isOpen(room: Room, now: number): boolean {
 	if (room.members.length >= MAX_PLAYERS || now - room.created > ROOM_TTL)
 		return false;
 	return room.startAt === null || room.startAt - now > 1000;
 }
 
-/** Adds the player (or refreshes their name) and starts the countdown at two players. */
 export function addMember(room: Room, member: Member, now: number): Room {
 	const others = room.members.filter((m) => m.id !== member.id);
 	const members = [...others, member];
@@ -103,7 +94,6 @@ export interface Standing {
 	alive: boolean;
 }
 
-/** Players ordered by time survived; anyone silent for too long counts as out. */
 export function standings(
 	room: Room,
 	seen: Record<

@@ -1,4 +1,3 @@
-// Client calls for refer-a-friend and feedback.
 import type { Feedback } from "./meta/referral";
 
 async function post(url: string, body: unknown) {

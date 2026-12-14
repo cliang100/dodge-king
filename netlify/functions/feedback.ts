@@ -3,8 +3,6 @@ import type { Store } from "../../src/blobs";
 import { parseFeedback } from "../../src/meta/referral";
 import { isId } from "../../src/versus/rooms";
 
-// Feedback is kept one entry per player in the "feedback" blob store (readable in the Netlify UI).
-
 export const config = {
 	path: "/api/feedback",
 	rateLimit: { windowLimit: 5, windowSize: 60, aggregateBy: ["ip", "domain"] },

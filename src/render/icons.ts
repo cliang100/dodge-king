@@ -1,4 +1,3 @@
-// Small pixel icons for the HTML menus, drawn with the same palette as the game sprites.
 import type { PerkId } from "../game/perks";
 import type { UpgradeId } from "../meta/economy";
 import * as sprites from "./sprites";

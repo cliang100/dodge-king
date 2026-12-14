@@ -10,7 +10,6 @@ import {
 import { seeded } from "../game/world";
 import { frameEvents, frameState, parseFrame, writeFrame } from "./frame";
 
-/** A game deep enough for every hazard kind, after a few seconds of dodging. */
 function busyGame() {
 	const game = createGame();
 	game.time = 9 * LEVEL_TIME;

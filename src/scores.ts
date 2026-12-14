@@ -22,7 +22,6 @@ export const qualifies = (scores: Score[], score: number) =>
 	score > 0 &&
 	(scores.length < MAX_SCORES || scores.some((s) => score > s.score));
 
-/** Keeps one entry per name, the best one. */
 export function addScore(scores: Score[], entry: Score): Score[] {
 	const same = (s: Score) => s.name.toLowerCase() === entry.name.toLowerCase();
 	if (scores.some((s) => same(s) && s.score >= entry.score)) return scores;

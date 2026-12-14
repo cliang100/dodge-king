@@ -55,7 +55,6 @@ const STAIRS_DELAY = 1;
 const SQUIRE_ORBIT = 42;
 const SQUIRE_SPIN = 3;
 const SQUIRE_COOLDOWN = 5;
-/** Hazards small enough for the squire to swat away. */
 const SWATTABLE = new Set(["arrow", "boulder", "bat", "splitter"]);
 
 export interface Player extends Circle {
@@ -115,13 +114,10 @@ export type Upgrades = Record<UpgradeId, number>;
 
 export interface GameOptions {
 	upgrades?: Upgrades;
-	/** Offer perk cards every few levels (survival only). */
 	perks?: boolean;
-	/** Start a dungeon run (campaign) on this floor. */
 	floor?: Floor;
 }
 
-/** Counted for daily quests and rewards. */
 export interface RunCounters {
 	coins: number;
 	closeCalls: number;
@@ -135,17 +131,14 @@ export interface DungeonRun {
 	/** Seconds since entering the room, or since clearing it. */
 	roomTime: number;
 	roomCoins: number;
-	/** Gold from cleared rooms and chests, paid at the end of the run. */
 	found: number;
 	/** Seconds spent in locked rooms. Run gold pays for this, not idle time in safe rooms. */
 	fightTime: number;
 	floorsCleared: number;
 	bosses: BossId[];
-	/** Companion found in the first chest: circles the king and swats a hazard now and then. */
 	squire: { angle: number; cooldown: number } | null;
 }
 
-/** Where the squire is right now. */
 export function squireAt(s: GameState): Circle | null {
 	const sq = s.dungeon?.squire;
 	if (!sq) return null;
@@ -313,7 +306,6 @@ function clearRoom(s: GameState, d: DungeonRun, events: GameEvent[]) {
 	}
 }
 
-/** Down the stairs: a new floor and a power pick, or the end of the dungeon. */
 function descend(s: GameState, d: DungeonRun, events: GameEvent[], rng: Rng) {
 	d.floorsCleared++;
 	if (d.floor.depth >= FLOORS) {
@@ -330,7 +322,6 @@ function descend(s: GameState, d: DungeonRun, events: GameEvent[], rng: Rng) {
 	events.push({ type: "choice", x: s.player.x, y: s.player.y });
 }
 
-/** One-shot protections that shouldn't be offered while the player still has one. */
 const ownedOnce = (s: GameState): PerkId[] => [
 	...(s.player.shield > 0 ? (["guard"] as const) : []),
 	...(s.perks.includes("secondWind") ? (["secondWind"] as const) : []),
@@ -339,7 +330,6 @@ const ownedOnce = (s: GameState): PerkId[] => [
 const stacks = (s: GameState, perk: PerkId) =>
 	s.perks.filter((p) => p === perk).length;
 
-// Upgrade levels and perks combined into the numbers the rules use.
 export const dashMax = (s: GameState) =>
 	dashCooldown(s.upgrades.dash) * 0.8 ** stacks(s, "quickDash");
 export const magnetRange = (s: GameState) =>
@@ -540,7 +530,6 @@ export function update(
 
 	s.time += dt;
 	const d = s.dungeon;
-	// Survival levels up over time; dungeon floors set their own level.
 	const level = d ? s.level : levelAt(s.time);
 	if (level > s.level) {
 		s.level = level;
@@ -573,11 +562,9 @@ export function update(
 			return events;
 		}
 	}
-	// Outside a locked dungeon room nothing attacks.
 	const active = !d || isLocked(d.room);
 	if (d && active) d.fightTime += dt;
 
-	// Slow-time affects everything except the player.
 	const worldDt = s.slow > 0 ? dt * slowFactor(s) : dt;
 	s.slow = Math.max(0, s.slow - dt);
 

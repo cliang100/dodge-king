@@ -1,4 +1,3 @@
-// Menu screens for progression: upgrades, skins, daily quests, login rewards.
 import {
 	LOGIN_REWARDS,
 	MAX_UPGRADE,
@@ -29,7 +28,6 @@ export function upgradesPanel(
 	p: Profile,
 	onBuy: (id: UpgradeId) => void,
 	onBack: () => void,
-	/** Just bought: its row plays the level-up animation. */
 	bought?: UpgradeId,
 ) {
 	const rows = (Object.keys(UPGRADES) as UpgradeId[]).map((id) => {

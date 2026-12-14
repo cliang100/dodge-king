@@ -87,7 +87,6 @@ const sounds: Record<SoundName, (combo: number) => void> = {
 			tone(f, 0.12, "triangle", f, i * 0.08);
 	},
 	swat: () => tone(900, 0.1, "square", 300),
-	// Victory fanfare after a boss falls: a quick run up, then a held chord.
 	bossDown: () => {
 		const run = [523, 659, 784, 1047, 784, 1047];
 		for (const [i, f] of run.entries()) tone(f, 0.13, "square", f, i * 0.11);
@@ -114,6 +113,5 @@ const sounds: Record<SoundName, (combo: number) => void> = {
 
 export const playSound = (name: SoundName, combo = 1) => sounds[name](combo);
 
-/** One "talking" blip for cutscene text, around `pitch` Hz. */
 export const babble = (pitch: number) =>
 	tone(pitch * (0.85 + Math.random() * 0.3), 0.05, "square");

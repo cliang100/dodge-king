@@ -1,5 +1,3 @@
-// Campaign: a roguelike dungeon. Each floor is a handful of connected rooms, one screen each.
-// Fights lock the doors until their goal is met; the exit room holds the stairs down.
 import type { BossId } from "./boss";
 import { type Circle, HEIGHT, type Rng, WIDTH } from "./world";
 
@@ -16,11 +14,9 @@ export interface Room {
 	gy: number;
 	kind: RoomKind;
 	doors: Dir[];
-	/** Rooms with a goal lock their doors until it's met. */
 	goal: Goal | null;
 	/** Goal met, or for loot rooms, chest opened. */
 	cleared: boolean;
-	/** Shown on the minimap: visited, or next to a visited room. */
 	seen: boolean;
 }
 
@@ -34,7 +30,6 @@ export const BOSS_FLOORS: Partial<Record<number, BossId>> = {
 	3: "golem",
 	6: "bat",
 };
-/** Risk rooms play this many levels harder than the rest of the floor. */
 export const RISK_LEVELS = 3;
 export const DOOR_HALF = 48;
 export const WALL = 14;
@@ -54,7 +49,6 @@ export const floorLevel = (depth: number) => depth * 2 - 1;
 export const roomLevel = (floor: Floor, room: Room) =>
 	floorLevel(floor.depth) + (room.kind === "risk" ? RISK_LEVELS : 0);
 
-/** Gold for clearing a room, paid on top of the usual run gold. */
 export function roomReward(depth: number, kind: RoomKind): number {
 	if (kind === "risk") return 120 * depth;
 	if (kind === "loot") return 50 * depth;
@@ -88,10 +82,6 @@ function roomGoal(kind: RoomKind, depth: number, index: number): Goal | null {
 	}
 }
 
-/**
- * Grows a tree of rooms out from the start. The farthest room is the exit;
- * dead ends become a loot room and (from floor 2) a risk room.
- */
 export function makeFloor(depth: number, rng: Rng): Floor {
 	const count = Math.min(9, 4 + depth);
 	const floor: Floor = { depth, rooms: [] };
@@ -145,7 +135,6 @@ export function makeFloor(depth: number, rng: Rng): Floor {
 	return floor;
 }
 
-/** Marks a room visited and its neighbors as seen on the minimap. */
 export function reveal(floor: Floor, room: Room) {
 	room.seen = true;
 	for (const d of room.doors) {
@@ -156,7 +145,6 @@ export function reveal(floor: Floor, room: Room) {
 
 export const isLocked = (room: Room) => room.goal !== null && !room.cleared;
 
-/** The door the player is pushing through, if any. */
 export function doorAt(
 	room: Room,
 	p: Circle,
@@ -176,7 +164,6 @@ export function doorAt(
 	return null;
 }
 
-/** Where the player appears after walking through `dir` into the next room. */
 export function entryPoint(dir: Dir, r: number) {
 	const inset = r + 30;
 	switch (dir) {

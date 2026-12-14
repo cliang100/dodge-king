@@ -13,9 +13,6 @@ import {
 	type Signal,
 } from "../../src/versus/rooms";
 
-// Players connect to each other directly (WebRTC) for live frames; this function hands out
-// rooms, passes the connection offers between them, keeps the standings, and relays frames
-// every ~0.4 s for anyone whose direct connection fails.
 // shortcut: polling through Blobs is fine for a few matches at once; move to WebSockets
 // (e.g. a small Node server) if versus gets popular.
 
@@ -54,7 +51,6 @@ async function seenIn(store: Store, roomId: string) {
 	return seen;
 }
 
-/** Connection offers and answers waiting for `id`, by sender. */
 async function signalsFor(store: Store, roomId: string, id: string) {
 	const prefix = `signals/${roomId}/${id}/`;
 	const { blobs } = await store.list({ prefix });
@@ -102,7 +98,6 @@ async function join(
 		await store.setJSON(`rooms/${room.id}`, room);
 		return Response.json({ room, now });
 	}
-	// Quick match: join the shared open room, or open a new one.
 	for (let i = 0; i < JOIN_TRIES; i++) {
 		const open = await store.getWithMetadata("open", { type: "json" });
 		const ref = open?.data as { id: string } | undefined;
